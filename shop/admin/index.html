@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Merch orders (staff) | Domo Cafe</title>
+  <link rel="icon" type="image/png" href="/domo-cafe-logo-transparent.png">
+  <link rel="stylesheet" href="/shop/admin/admin.css">
+  <script src="/shop/config.js"></script>
+  <script src="/shop/admin/admin.js" defer></script>
+</head>
+<body>
+  <div class="screen">
+    <header class="bar">
+      <strong>Domo Cafe merch · staff</strong>
+      <span class="mode" data-mode></span>
+      <button type="button" class="link" data-logout hidden>Sign out</button>
+    </header>
+
+    <section data-login class="card">
+      <h1>Staff sign-in</h1>
+      <p>Paste the shop admin token. It stays in this browser tab only.</p>
+      <form data-login-form>
+        <input type="password" name="token" autocomplete="off" placeholder="Admin token" required minlength="24">
+        <button type="submit">Open orders</button>
+      </form>
+      <p class="error" data-login-error></p>
+    </section>
+
+    <main data-app hidden>
+      <nav class="tabs">
+        <button type="button" data-tab="orders" class="on">Orders</button>
+        <button type="button" data-tab="stock">Stock</button>
+        <button type="button" data-tab="export">Export</button>
+      </nav>
+
+      <section data-panel="orders">
+        <div class="toolbar">
+          <label>Show
+            <select data-filter>
+              <option value="open">To do (paid + packed)</option>
+              <option value="paid">Paid</option>
+              <option value="packed">Packed</option>
+              <option value="shipped">Shipped</option>
+              <option value="picked_up">Picked up</option>
+              <option value="all">All</option>
+            </select>
+          </label>
+          <button type="button" data-refresh>Refresh</button>
+          <button type="button" data-print-paid>Print slips for all paid</button>
+        </div>
+        <p class="hint">Flow: <b>paid</b> → <b>packed</b> → <b>shipped</b> (tracking number required) or <b>picked up</b> (cafe pickup orders). “Back” undoes one step.</p>
+        <table class="orders">
+          <thead><tr><th>Order</th><th>Paid</th><th>Customer</th><th>Items</th><th>Type</th><th>Total</th><th>Status</th><th></th></tr></thead>
+          <tbody data-orders></tbody>
+        </table>
+        <p data-orders-empty hidden>No orders in this view.</p>
+      </section>
+
+      <section data-panel="stock" hidden>
+        <p class="hint">Cafe pickup stock and ship-from-home stock are separate. A pickup order only takes cafe stock; a shipped order only takes home stock. “Held” = in an open checkout right now.</p>
+        <table>
+          <thead><tr><th>Set</th><th>SKU</th><th>Cafe (pickup)</th><th>Home (ship)</th><th>Held cafe</th><th>Held home</th></tr></thead>
+          <tbody data-stock></tbody>
+        </table>
+        <form data-stock-form class="card">
+          <h2>Set a count</h2>
+          <select name="variantId" data-variant-select required></select>
+          <select name="location" required>
+            <option value="cafe">Cafe (pickup)</option>
+            <option value="home">Home (ship)</option>
+          </select>
+          <input type="number" name="count" min="0" max="10000" step="1" required placeholder="Count on hand">
+          <input type="text" name="reason" required minlength="3" placeholder="Why (e.g. physical count)">
+          <button type="submit">Save count</button>
+          <p class="error" data-stock-error></p>
+        </form>
+        <h2>Recent count changes</h2>
+        <ul data-adjustments class="log"></ul>
+      </section>
+
+      <section data-panel="export" hidden>
+        <p>Orders for the Domo dashboard: gross, product revenue, shipping, tax, Stripe fee and net (from the balance transaction), per-line royalty, and fulfillment status. Amounts are cents.</p>
+        <label>Since <input type="date" data-since></label>
+        <button type="button" data-export>Download JSON</button>
+        <p class="hint">API: <code>GET /api/admin/export/orders?since=YYYY-MM-DD</code> with <code>Authorization: Bearer &lt;ADMIN_TOKEN&gt;</code>.</p>
+      </section>
+    </main>
+  </div>
+
+  <div class="slips" data-slips></div>
+</body>
+</html>

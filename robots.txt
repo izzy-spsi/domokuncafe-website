@@ -12,5 +12,7 @@ Disallow: /staff
 Disallow: /community
 Disallow: /preview-july4-banner.html
 Disallow: /index-hours-test.html
+# Staff-only merch order admin.
+Disallow: /shop/admin
 
 Sitemap: https://domokuncafe.com/sitemap.xml
