@@ -1,8 +1,12 @@
+/*
+ * /community — Domo Community Tuesday.
+ * Reads /community-settings.json (program terms, booking rules) and the booked dates from
+ * /api/community/dates (falls back to /community-dates.json when the API is unreachable,
+ * e.g. on a static host). Applications POST to <apiBase>/api/community/applications.
+ */
 (function () {
-  var CONTACT_EMAIL = 'info@domokuncafe.com';
-  var DATES_URL = 'community-dates.json';
-  var TUESDAY_COUNT = 16;
-  var SCHOOL_TYPES = { school: true, pta: true, team: true };
+  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  var DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
   var toggle = document.querySelector('.toggle');
   var nav = document.querySelector('.nav');
@@ -12,264 +16,218 @@
       toggle.setAttribute('aria-expanded', open);
       toggle.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
     });
-    nav.querySelectorAll('a').forEach(function (link) {
-      link.addEventListener('click', function () {
-        nav.classList.remove('open');
-        toggle.setAttribute('aria-expanded', 'false');
-        toggle.setAttribute('aria-label', 'Open menu');
-      });
-    });
   }
 
-  var share = document.getElementById('share');
-  if (share) {
-    share.addEventListener('click', function () {
-      var button = share;
-      if (navigator.share) {
-        navigator.share({
-          title: document.title,
-          text: 'Support this group at Domo Community Tuesday.',
-          url: location.href
-        }).catch(function () {});
-      } else if (navigator.clipboard) {
-        navigator.clipboard.writeText(location.href).then(function () {
-          button.textContent = 'Link copied ✓';
-        });
-      } else {
-        button.textContent = 'Copy this page URL ↗';
-      }
-    });
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+  }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function laToday() {
+    try {
+      var p = {};
+      new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).forEach(function (x) { p[x.type] = x.value; });
+      return p.year + '-' + p.month + '-' + p.day;
+    } catch (e) { return new Date(Date.now() - 8 * 3600e3).toISOString().slice(0, 10); }
+  }
+  function utc(date) { var p = date.split('-').map(Number); return new Date(Date.UTC(p[0], p[1] - 1, p[2])); }
+  function iso(d) { return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()); }
+  function addDays(date, n) { var d = utc(date); d.setUTCDate(d.getUTCDate() + n); return iso(d); }
+  function nextTuesdayOnOrAfter(date) { var d = utc(date); d.setUTCDate(d.getUTCDate() + ((2 - d.getUTCDay() + 7) % 7)); return iso(d); }
+  function label(date, opts) { return utc(date).toLocaleDateString('en-US', Object.assign({ timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }, opts || {})); }
+
+  function getJson(url) {
+    return fetch(url, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
   }
 
-  var dateGrid = document.getElementById('date-grid');
-  var requestForm = document.getElementById('request-form');
-  if (!dateGrid || !requestForm) return;
+  var settings = {};
+  var booked = {};
+  var today = laToday();
 
-  var selected = {};
-  var reservedByDate = {};
-  var dateError = document.getElementById('date-error');
-  var selectedInput = document.getElementById('requestedTuesdays');
-  var orgType = document.getElementById('orgType');
-  var schoolField = document.getElementById('school-field');
-  var status = document.getElementById('status');
-  var successBox = document.getElementById('request-success');
-  var payloadPre = document.getElementById('request-payload');
-  var copyBtn = document.getElementById('copy-request');
-  var mailtoLink = document.getElementById('mailto-fallback');
-
-  function pad(value) {
-    return String(value).padStart(2, '0');
-  }
-
-  function toISODate(date) {
-    return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
-  }
-
-  function startOfToday() {
-    var now = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  }
-
-  function upcomingTuesdays(count) {
-    var cursor = startOfToday();
-    var add = (2 - cursor.getDay() + 7) % 7;
-    if (add) cursor.setDate(cursor.getDate() + add);
-    var dates = [];
-    for (var i = 0; i < count; i += 1) {
-      dates.push(new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate()));
-      cursor.setDate(cursor.getDate() + 7);
-    }
-    return dates;
-  }
-
-  function formatWeekday(date) {
-    return date.toLocaleDateString('en-US', {
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric'
-    });
-  }
-
-  function syncSelected() {
-    var values = Object.keys(selected).filter(function (key) { return selected[key]; }).sort();
-    selectedInput.value = values.join(', ');
-    if (values.length && dateError) dateError.hidden = true;
-  }
-
-  function renderDates() {
-    var tuesdays = upcomingTuesdays(TUESDAY_COUNT);
-    dateGrid.innerHTML = '';
-    tuesdays.forEach(function (date) {
-      var iso = toISODate(date);
-      var hold = reservedByDate[iso];
-      var button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'date-option';
-      button.setAttribute('data-date', iso);
-      button.setAttribute('aria-pressed', 'false');
-      if (hold) {
-        button.classList.add('is-reserved');
-        button.disabled = true;
-        button.innerHTML = '<span class="tag">Reserved</span><strong>' + formatWeekday(date) + '</strong><small>' + (hold.organization || 'Already held') + '</small>';
-      } else {
-        button.innerHTML = '<span class="tag">Open</span><strong>' + formatWeekday(date) + '</strong><small>Subject to approval</small>';
-        if (selected[iso]) {
-          button.classList.add('is-selected');
-          button.setAttribute('aria-pressed', 'true');
-        }
-        button.addEventListener('click', function () {
-          selected[iso] = !selected[iso];
-          button.classList.toggle('is-selected', selected[iso]);
-          button.setAttribute('aria-pressed', selected[iso] ? 'true' : 'false');
-          syncSelected();
-        });
-      }
-      dateGrid.appendChild(button);
-    });
-    syncSelected();
-  }
-
-  function toggleSchoolField() {
-    var show = SCHOOL_TYPES[orgType.value];
-    schoolField.hidden = !show;
-  }
-
-  function formValues() {
-    var data = new FormData(requestForm);
-    return {
-      type: 'community-tuesday-request',
-      submittedAt: new Date().toISOString(),
-      organization: (data.get('organization') || '').trim(),
-      orgType: data.get('orgType') || '',
-      schoolAffiliation: (data.get('schoolAffiliation') || '').trim(),
-      contactName: (data.get('contactName') || '').trim(),
-      contactEmail: (data.get('contactEmail') || '').trim(),
-      contactPhone: (data.get('contactPhone') || '').trim(),
-      website: (data.get('website') || '').trim(),
-      socials: (data.get('socials') || '').trim(),
-      requestedTuesdays: selectedInput.value,
-      purpose: (data.get('purpose') || '').trim(),
-      estimatedAttendance: (data.get('estimatedAttendance') || '').trim(),
-      fundraisingGoal: (data.get('fundraisingGoal') || '').trim(),
-      agreedToTerms: data.get('agreeTerms') === 'yes'
+  /* ---------- program terms from settings ---------- */
+  function renderSettings() {
+    var prog = settings.program || {};
+    var flags = settings.showPlaceholderFlags !== false;
+    var anyTbd = false;
+    var values = {
+      donationPercent: prog.donationPercent,
+      hours: prog.hours,
+      cap: prog.cap,
+      qualifyingSales: prog.qualifyingSales,
+      payoutDays: prog.payoutDays,
+      minLeadDays: (settings.booking || {}).minLeadDays
     };
-  }
-
-  function payloadText(values) {
-    return [
-      'DOMO COMMUNITY TUESDAY REQUEST',
-      'Submitted: ' + values.submittedAt,
-      '',
-      'ORGANIZATION',
-      'Name: ' + values.organization,
-      'Type: ' + values.orgType,
-      'School affiliation: ' + (values.schoolAffiliation || 'n/a'),
-      'Website: ' + (values.website || 'n/a'),
-      'Socials: ' + (values.socials || 'n/a'),
-      '',
-      'PRIMARY CONTACT',
-      'Name: ' + values.contactName,
-      'Email: ' + values.contactEmail,
-      'Phone: ' + values.contactPhone,
-      '',
-      'REQUEST',
-      'Requested Tuesday(s): ' + values.requestedTuesdays,
-      'Estimated attendance: ' + values.estimatedAttendance,
-      'Fundraising goal: ' + (values.fundraisingGoal || 'n/a'),
-      'Purpose: ' + values.purpose,
-      '',
-      'AGREEMENT',
-      'Agreed to Community Tuesday terms: ' + (values.agreedToTerms ? 'yes' : 'no'),
-      '',
-      'JSON',
-      JSON.stringify(values, null, 2)
-    ].join('\n');
-  }
-
-  function openMailto(values, body) {
-    var subject = 'Community Tuesday request · ' + values.organization;
-    var href = 'mailto:' + CONTACT_EMAIL + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
-    if (mailtoLink) {
-      mailtoLink.href = href;
-      mailtoLink.hidden = false;
-    }
-    var anchor = document.createElement('a');
-    anchor.href = href;
-    anchor.style.display = 'none';
-    document.body.appendChild(anchor);
-    anchor.click();
-    document.body.removeChild(anchor);
-    return href;
-  }
-
-  function firstMissingRequired() {
-    var names = ['requestedTuesdays', 'organization', 'orgType', 'contactName', 'contactEmail', 'contactPhone', 'purpose', 'estimatedAttendance'];
-    for (var i = 0; i < names.length; i += 1) {
-      var field = requestForm.elements[names[i]];
-      if (field && !String(field.value || '').trim()) return field;
-    }
-    var agree = requestForm.elements.agreeTerms;
-    if (agree && !agree.checked) return agree;
-    return null;
-  }
-
-  orgType.addEventListener('change', toggleSchoolField);
-  toggleSchoolField();
-
-  requestForm.addEventListener('submit', function (event) {
-    event.preventDefault();
-    syncSelected();
-    var missing = firstMissingRequired();
-    if (missing) {
-      if (missing === selectedInput) dateError.hidden = false;
-      status.textContent = missing === selectedInput
-        ? 'Please select at least one open Tuesday.'
-        : 'Please complete the required fields and try again.';
-      if (missing.focus) missing.focus();
-      if (missing.scrollIntoView) missing.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      return;
-    }
-    var values = formValues();
-    var body = payloadText(values);
-    try { window.localStorage.setItem('domoCommunityRequest', JSON.stringify(values)); } catch (_) {}
-    requestForm.hidden = true;
-    successBox.classList.add('is-visible');
-    payloadPre.textContent = body;
-    status.textContent = 'Your email draft to ' + CONTACT_EMAIL + ' should be open. If it did not, copy the request below.';
-    successBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    openMailto(values, body);
-  });
-
-  if (copyBtn) {
-    copyBtn.addEventListener('click', function () {
-      var text = payloadPre.textContent || '';
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(function () {
-          copyBtn.textContent = 'Copied ✓';
-        }).catch(function () {
-          copyBtn.textContent = 'Copy from the box below';
-        });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-setting]'), function (el) {
+      var item = values[el.getAttribute('data-setting')];
+      if (item == null) return;
+      if (typeof item === 'object') {
+        el.innerHTML = esc(item.display || item.value || '') + (flags && item.placeholder ? ' <span class="tbd-flag" title="' + esc(item.note || 'Not decided yet') + '">TBD</span>' : '');
+        if (item.placeholder) anyTbd = true;
       } else {
-        copyBtn.textContent = 'Copy from the box below';
+        el.textContent = String(item);
       }
     });
+    var note = document.querySelector('[data-tbd-note]');
+    if (note) note.hidden = !(flags && anyTbd);
+    var taxReq = document.querySelector('[data-tax-required]');
+    if (taxReq) taxReq.hidden = (settings.booking || {}).taxInfoRequired !== 'ein-or-w9';
   }
 
-  /* Weekday promo schedule filler unpublished. Uncomment with the data-domo-hour-schedule spans.
-  if (window.DOMO_HOUR && window.DOMO_HOUR.schedule) {
-    Array.prototype.forEach.call(document.querySelectorAll('[data-domo-hour-schedule]'), function (el) { el.textContent = window.DOMO_HOUR.schedule; });
+  /* ---------- booked-Tuesday calendar ---------- */
+  function renderCalendar() {
+    var el = document.querySelector('[data-ct-calendar]');
+    if (!el) return;
+    var months = 3;
+    var start = today.slice(0, 7);
+    var html = '';
+    for (var m = 0; m < months; m++) {
+      var first = utc(start + '-01'); first.setUTCMonth(first.getUTCMonth() + m);
+      var y = first.getUTCFullYear(), mo = first.getUTCMonth();
+      var days = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate();
+      var cells = DOW.map(function (d) { return '<li class="ct-dow">' + d + '</li>'; }).join('');
+      for (var i = 0; i < first.getUTCDay(); i++) cells += '<li class="ct-day ct-day--blank"></li>';
+      for (var day = 1; day <= days; day++) {
+        var date = y + '-' + pad(mo + 1) + '-' + pad(day);
+        var tue = utc(date).getUTCDay() === 2;
+        var hold = booked[date];
+        var cls = 'ct-day' + (tue ? ' ct-day--tue' : '') + (hold ? ' ct-day--booked' : '') + (date < today ? ' ct-day--past' : '') + (date === today ? ' ct-day--today' : '');
+        cells += '<li class="' + cls + '"' + (hold ? ' title="' + esc(hold.organization || 'Booked') + '"' : '') + '><span>' + day + '</span>' +
+          (tue && date >= today ? '<small>' + (hold ? esc(hold.organization || 'Booked') : 'Open') + '</small>' : '') + '</li>';
+      }
+      html += '<div class="ct-month"><h3>' + MONTHS[mo] + ' ' + y + '</h3><ol class="ct-grid">' + cells + '</ol></div>';
+    }
+    var upcoming = Object.keys(booked).filter(function (d) { return d >= today; }).sort();
+    html += '<div class="ct-booked-list"><h3>Booked</h3>' + (upcoming.length
+      ? '<ul>' + upcoming.map(function (d) { return '<li><strong>' + esc(label(d, { year: 'numeric' })) + '</strong> · ' + esc(booked[d].organization || 'Booked') + '</li>'; }).join('') + '</ul>'
+      : '<p>No Tuesdays booked yet. Yours could be first!</p>') + '</div>';
+    el.innerHTML = html;
   }
-  */
 
-  fetch(DATES_URL, { cache: 'no-store' })
-    .then(function (res) { return res.ok ? res.json() : { dates: [] }; })
-    .catch(function () { return { dates: [] }; })
-    .then(function (data) {
-      (data.dates || []).forEach(function (item) {
-        // Example entries only demonstrate the sample profile; they never block a real date.
-        if (item && item.date && !item.example && item.status !== 'example') reservedByDate[item.date] = item;
+  /* ---------- date picker (Tuesdays only, booked ones blocked) ---------- */
+  var grid = document.getElementById('date-grid');
+  var dateInput = document.getElementById('dateRequested');
+  function renderDates() {
+    if (!grid) return;
+    var b = settings.booking || {};
+    var first = nextTuesdayOnOrAfter(addDays(today, b.minLeadDays || 0));
+    var last = addDays(today, (b.weeksAhead || 16) * 7);
+    var html = '';
+    for (var d = first; d <= last; d = addDays(d, 7)) {
+      var hold = booked[d];
+      var selected = dateInput.value === d;
+      html += '<button type="button" role="radio" class="date-option' + (hold ? ' is-reserved' : '') + (selected ? ' is-selected' : '') + '" data-date="' + d + '" aria-checked="' + selected + '"' + (hold ? ' disabled' : '') + '>' +
+        '<span class="tag">' + (hold ? 'Booked' : 'Open') + '</span><strong>' + esc(label(d)) + '</strong><small>' + (hold ? esc(hold.organization || 'Already booked') : 'Subject to approval') + '</small></button>';
+    }
+    grid.innerHTML = html;
+    if (dateInput.value && booked[dateInput.value]) dateInput.value = '';
+  }
+  if (grid) {
+    grid.addEventListener('click', function (e) {
+      var btn = e.target.closest && e.target.closest('.date-option');
+      if (!btn || btn.disabled) return;
+      dateInput.value = btn.getAttribute('data-date');
+      Array.prototype.forEach.call(grid.querySelectorAll('.date-option'), function (b) {
+        var on = b === btn;
+        b.classList.toggle('is-selected', on);
+        b.setAttribute('aria-checked', on);
       });
-      renderDates();
+      showError('dateRequested', '');
     });
-}());
+  }
+
+  /* ---------- form ---------- */
+  var form = document.getElementById('ct-form');
+  var status = document.getElementById('ct-status');
+  var success = document.getElementById('ct-success');
+
+  function showError(name, msg) {
+    var el = form && form.querySelector('[data-error="' + name + '"]');
+    if (!el) return;
+    el.textContent = msg || '';
+    el.hidden = !msg;
+    var input = form.elements[name];
+    if (input && input.setAttribute) input.setAttribute('aria-invalid', msg ? 'true' : 'false');
+  }
+  function clientCheck() {
+    var errs = {};
+    var f = form.elements;
+    if (!dateInput.value) errs.dateRequested = 'Pick an open Tuesday.';
+    if (f.groupName.value.trim().length < 2) errs.groupName = 'Enter your group name.';
+    if (f.contactName.value.trim().length < 2) errs.contactName = 'Enter a contact name.';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email.value.trim())) errs.email = 'Enter a valid email.';
+    if (f.phone.value.replace(/\D/g, '').length < 10) errs.phone = 'Enter a phone number with area code.';
+    if (!(Number(f.expectedGuests.value) >= 1)) errs.expectedGuests = 'Enter an expected number of guests.';
+    var file = f.w9.files && f.w9.files[0];
+    var max = (settings.upload || {}).maxBytes || 5242880;
+    if (file && file.size > max) errs.w9 = 'The W-9 file is too large (5 MB max).';
+    if (file && !/\.(pdf|jpe?g|png)$/i.test(file.name)) errs.w9 = 'Upload the W-9 as a PDF, JPG or PNG.';
+    var ein = f.ein.value.replace(/\D/g, '');
+    if (ein && ein.length !== 9) errs.ein = 'An EIN has 9 digits, like 12-3456789.';
+    if ((settings.booking || {}).taxInfoRequired === 'ein-or-w9' && !ein && !file) errs.ein = 'Add your EIN or upload a W-9.';
+    if (!f.agree.checked) errs.agree = 'Please agree to the program terms.';
+    return errs;
+  }
+  function applyErrors(errs) {
+    ['dateRequested', 'groupName', 'contactName', 'email', 'phone', 'expectedGuests', 'ein', 'w9', 'agree'].forEach(function (n) { showError(n, errs[n]); });
+    var firstKey = Object.keys(errs)[0];
+    if (firstKey) {
+      var target = firstKey === 'dateRequested' ? grid : form.elements[firstKey];
+      if (target && target.scrollIntoView) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (target && target.focus && firstKey !== 'dateRequested') target.focus({ preventScroll: true });
+    }
+  }
+
+  if (form) {
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var errs = clientCheck();
+      applyErrors(errs);
+      if (Object.keys(errs).length) { status.textContent = 'Please fix the highlighted fields.'; return; }
+      var btn = form.querySelector('button[type="submit"]');
+      btn.disabled = true;
+      status.textContent = 'Sending…';
+      var base = String(settings.apiBase || '').replace(/\/$/, '');
+      fetch(base + '/api/community/applications', { method: 'POST', body: new FormData(form) })
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (body) { return { ok: r.ok, status: r.status, body: body }; }); })
+        .then(function (res) {
+          btn.disabled = false;
+          if (!res.ok) {
+            applyErrors(res.body.fields || {});
+            status.textContent = res.body.error || 'Something went wrong. Please try again or email info@domokuncafe.com.';
+            if (res.status === 409) loadDates();
+            return;
+          }
+          var when = success.querySelector('[data-success-date]');
+          if (when) when.textContent = label(dateInput.value, { weekday: 'long', month: 'long', year: 'numeric' });
+          form.hidden = true;
+          success.classList.add('is-visible');
+          success.focus();
+          if (window.fbq) try { window.fbq('track', 'Lead'); } catch (err) { /* ignore */ }
+        })
+        .catch(function () {
+          btn.disabled = false;
+          status.textContent = 'We could not send your application. Please try again, or email info@domokuncafe.com.';
+        });
+    });
+  }
+
+  function setBooked(list) {
+    booked = {};
+    (list || []).forEach(function (d) {
+      if (d && d.date && !d.example && d.status !== 'example') booked[d.date] = d;
+    });
+    renderCalendar();
+    renderDates();
+  }
+  function loadDates() {
+    var base = String(settings.apiBase || '').replace(/\/$/, '');
+    return getJson(base + '/api/community/dates')
+      .then(function (data) { if (data.today) today = data.today; setBooked(data.dates); })
+      .catch(function () {
+        return getJson('/community-dates.json').then(function (data) { setBooked(data.dates); }).catch(function () { setBooked([]); });
+      });
+  }
+
+  getJson('/community-settings.json')
+    .catch(function () { return {}; })
+    .then(function (s) { settings = s || {}; renderSettings(); return loadDates(); });
+})();

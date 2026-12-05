@@ -1,12 +1,14 @@
 {
   "name": "domokuncafe-landing",
-  "version": "1.8.1",
+  "version": "1.9.0",
   "description": "Domo Cafe coming soon landing page",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
   },
   "dependencies": {
-    "express": "^4.18.2"
+    "express": "^4.18.2",
+    "multer": "^2.5.0",
+    "qrcode": "^1.5.4"
   }
 }
