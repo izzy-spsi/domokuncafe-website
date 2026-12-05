@@ -12,6 +12,8 @@ Pages:
 
 Checkout itself runs on the shop server in `shop-server/`. GitHub Pages cannot create Stripe sessions. See [shop-server/README.md](../shop-server/README.md) for env vars, Railway, and the webhook.
 
+On `shop.domokuncafe.com` the same process serves these pages. `/` redirects to `/shop/`, and the cafe links in the nav and footer go to `https://domokuncafe.com`. Other hosts keep the relative links. `shop/config.js` stays empty on that service so checkout, the webhook, and staff admin are same-origin.
+
 ## Product photos
 
 Photos are not in yet. These files are labeled placeholders. Replace the files in place and keep the names:

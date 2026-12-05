@@ -7,7 +7,7 @@ const http = require('http');
 const Stripe = require('stripe');
 const { Inventory } = require('../inventory');
 const { NotifyList } = require('../notify');
-const { createApp } = require('../server');
+const { createApp, rewriteShopHtml } = require('../server');
 
 function tempPaths() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'domo-shop-http-'));
@@ -42,7 +42,7 @@ function request(server, method, urlPath, body, headers) {
         const raw = Buffer.concat(chunks).toString('utf8');
         let json = null;
         try { json = JSON.parse(raw); } catch (error) { json = null; }
-        resolve({ status: res.statusCode, json, raw });
+        resolve({ status: res.statusCode, json, raw, headers: res.headers });
       });
     });
     req.on('error', reject);
@@ -375,6 +375,168 @@ test('notify-me accepts an email only when the variant is sold out', async () =>
     assert.equal(again.status, 200);
     const list = stores.notify.read();
     assert.equal(list.length, 1);
+  } finally {
+    server.close();
+  }
+});
+
+test('shop html rewrite points cafe links at the main site and leaves shop assets alone', () => {
+  const html = [
+    '<a class="brand" href="/">Home</a>',
+    '<a href="/#menu">Menu</a>',
+    '<a href="/events/">Events</a>',
+    '<a href="/community">Community</a>',
+    '<a href="/reservations">Reservations</a>',
+    '<a href="/shop/">Shop</a>',
+    '<a href="/shop/cart/">Cart</a>',
+    '<link rel="stylesheet" href="/assets/site-shell.css">',
+    '<link rel="icon" href="/domo-cafe-logo-transparent.png">',
+    '<link rel="canonical" href="https://domokuncafe.com/shop/keycap-keychains/">',
+    '<a href="https://www.toasttab.com/domo-cafe-8340-la-palma-avenue/">Order</a>',
+    '<a href="//cdn.example/app">Skip</a>',
+  ].join('');
+  const out = rewriteShopHtml(html, {
+    cafeSiteUrl: 'https://domokuncafe.com',
+    publicSiteUrl: 'https://shop.domokuncafe.com',
+  });
+  assert.match(out, /href="https:\/\/domokuncafe\.com\/"/);
+  assert.match(out, /href="https:\/\/domokuncafe\.com\/#menu"/);
+  assert.match(out, /href="https:\/\/domokuncafe\.com\/events\/"/);
+  assert.match(out, /href="https:\/\/domokuncafe\.com\/community"/);
+  assert.match(out, /href="https:\/\/domokuncafe\.com\/reservations"/);
+  assert.match(out, /href="\/shop\/"/);
+  assert.match(out, /href="\/shop\/cart\/"/);
+  assert.match(out, /href="\/assets\/site-shell\.css"/);
+  assert.match(out, /href="\/domo-cafe-logo-transparent\.png"/);
+  assert.match(out, /href="https:\/\/shop\.domokuncafe\.com\/shop\/keycap-keychains\/"/);
+  assert.match(out, /href="https:\/\/www\.toasttab\.com\/domo-cafe-8340-la-palma-avenue\/"/);
+  assert.match(out, /href="\/\/cdn\.example\/app"/);
+  assert.doesNotMatch(out, /href="\/#menu"/);
+  assert.doesNotMatch(out, /https:\/\/domokuncafe\.com\/shop/);
+});
+
+test('Host shop.domokuncafe.com serves the shop at / and other hosts stay as they are', async () => {
+  const stores = tempPaths();
+  const created = [];
+  const stripe = {
+    checkout: {
+      sessions: {
+        async create(params) {
+          created.push(params);
+          return { id: 'cs_test_shop_host', url: 'https://checkout.stripe.com/c/pay/cs_test_shop_host' };
+        },
+        async retrieve() { return { id: 'cs_test_shop_host', status: 'open', url: 'https://checkout.stripe.com/c/pay/cs_test_shop_host', payment_status: 'unpaid', metadata: {} }; },
+        async expire() { return { status: 'expired' }; },
+      },
+    },
+    customers: { async create() { return { id: 'cus_test_shop' }; } },
+  };
+  const { app } = createApp({
+    inventory: stores.inventory,
+    notify: stores.notify,
+    stripe,
+    webhookSecret: 'whsec_test_secret',
+    publicSiteUrl: 'https://shop.domokuncafe.com',
+    shopHost: 'shop.domokuncafe.com',
+    cafeSiteUrl: 'https://domokuncafe.com',
+    serveStatic: true,
+    automaticTax: false,
+  });
+  const server = await listen(app);
+  const shopHost = { Host: 'shop.domokuncafe.com' };
+  try {
+    const root = await request(server, 'GET', '/', null, shopHost);
+    assert.equal(root.status, 302);
+    assert.equal(root.headers.location, '/shop/');
+
+    const page = await request(server, 'GET', '/shop/', null, shopHost);
+    assert.equal(page.status, 200);
+    assert.match(page.raw, /Shop the first run/);
+    assert.match(page.raw, /href="https:\/\/domokuncafe\.com\/"/);
+    assert.match(page.raw, /href="https:\/\/domokuncafe\.com\/#menu"/);
+    assert.match(page.raw, /href="https:\/\/domokuncafe\.com\/events\/"/);
+    assert.match(page.raw, /href="\/shop\/"/);
+    assert.match(page.raw, /href="\/assets\/site-shell\.css"/);
+    assert.match(page.raw, /href="https:\/\/shop\.domokuncafe\.com\/shop\/"/);
+    assert.doesNotMatch(page.raw, /href="\/#menu"/);
+    assert.equal(page.headers['set-cookie'], undefined);
+
+    const success = await request(server, 'GET', '/shop/success/', null, shopHost);
+    assert.equal(success.status, 200);
+    assert.match(success.raw, /href="https:\/\/domokuncafe\.com\/">Cafe home/);
+
+    const css = await request(server, 'GET', '/shop/shop.css', null, shopHost);
+    assert.equal(css.status, 200);
+    assert.match(css.raw, /shop-page/);
+
+    const config = await request(server, 'GET', '/shop/config.js', null, shopHost);
+    assert.equal(config.status, 200);
+    assert.match(config.raw, /window\.DOMO_SHOP_API_BASE = ''/);
+
+    const admin = await request(server, 'GET', '/shop/admin/', null, shopHost);
+    assert.equal(admin.status, 200);
+    assert.match(admin.raw, /Staff sign-in/);
+    assert.equal(admin.headers['set-cookie'], undefined);
+    const adminJs = await request(server, 'GET', '/shop/admin/admin.js', null, shopHost);
+    assert.match(adminJs.raw, /sessionStorage/);
+    assert.doesNotMatch(adminJs.raw, /document\.cookie/);
+
+    const missing = await request(server, 'GET', '/this-page-does-not-exist', null, shopHost);
+    assert.equal(missing.status, 404);
+    assert.match(missing.raw, /not on the shop/);
+    assert.doesNotMatch(missing.raw, /Come hungry, leave smiling/);
+    assert.doesNotMatch(missing.raw, /Shop the first run/);
+
+    const events = await request(server, 'GET', '/events/', null, shopHost);
+    assert.equal(events.status, 404);
+    assert.match(events.raw, /not on the shop/);
+
+    const indexHtml = await request(server, 'GET', '/index.html', null, shopHost);
+    assert.equal(indexHtml.status, 302);
+    assert.equal(indexHtml.headers.location, '/shop/');
+
+    const webhook = await request(server, 'POST', '/api/webhook', null, Object.assign({
+      'Content-Type': 'application/json',
+      'Stripe-Signature': 't=1,v1=nope',
+    }, shopHost));
+    assert.equal(webhook.status, 400);
+    assert.match(webhook.raw, /Webhook signature verification failed/);
+
+    const health = await request(server, 'GET', '/api/health', null, Object.assign({
+      Origin: 'https://shop.domokuncafe.com',
+    }, shopHost));
+    assert.equal(health.status, 200);
+    assert.equal(health.headers['access-control-allow-origin'], 'https://shop.domokuncafe.com');
+    assert.equal(health.json.publicSiteUrl, 'https://shop.domokuncafe.com');
+
+    const checkout = await request(server, 'POST', '/api/checkout', {
+      fulfillment: 'ship',
+      cartToken: 'cart-token-shop-host',
+      items: [{ variantId: 'pink-classic', qty: 1 }],
+    }, shopHost);
+    assert.equal(checkout.status, 200);
+    assert.equal(created[0].success_url, 'https://shop.domokuncafe.com/shop/success/?session_id={CHECKOUT_SESSION_ID}');
+    assert.equal(created[0].cancel_url, 'https://shop.domokuncafe.com/shop/cancel/?session_id={CHECKOUT_SESSION_ID}');
+    assert.equal(created[0].line_items[0].price_data.product_data.images[0], 'https://shop.domokuncafe.com/shop/img/keychain-pink.jpg');
+
+    const localShop = await request(server, 'GET', '/shop/', null, { Host: '127.0.0.1' });
+    assert.equal(localShop.status, 200);
+    assert.match(localShop.raw, /href="\/#menu"/);
+    assert.match(localShop.raw, /href="https:\/\/domokuncafe\.com\/shop\/"/);
+    assert.doesNotMatch(localShop.raw, /href="https:\/\/domokuncafe\.com\/#menu"/);
+
+    const localHome = await request(server, 'GET', '/', null, { Host: '127.0.0.1' });
+    assert.equal(localHome.status, 200);
+    assert.match(localHome.raw, /Domo Cafe - Buena Park, CA/);
+
+    const stagingHome = await request(server, 'GET', '/', null, { Host: 'domokuncafe-staging-staging.up.railway.app' });
+    assert.equal(stagingHome.status, 200);
+    assert.match(stagingHome.raw, /Domo Cafe - Buena Park, CA/);
+
+    const stagingMissing = await request(server, 'GET', '/this-page-does-not-exist', null, { Host: 'domokuncafe-staging-staging.up.railway.app' });
+    assert.equal(stagingMissing.status, 404);
+    assert.match(stagingMissing.raw, /Cannot GET \/this-page-does-not-exist/);
+    assert.doesNotMatch(stagingMissing.raw, /not on the shop/);
   } finally {
     server.close();
   }

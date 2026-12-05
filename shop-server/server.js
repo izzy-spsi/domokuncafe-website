@@ -7,8 +7,12 @@
  * Secrets come from the environment only. Never commit them.
  *   STRIPE_SECRET_KEY       sk_test_... (live keys are refused unless STRIPE_ALLOW_LIVE=true)
  *   STRIPE_WEBHOOK_SECRET   whsec_...
- *   PUBLIC_SITE_URL         origin of the shop pages, no path (success and cancel URLs)
+ *   PUBLIC_SITE_URL         origin of the shop pages, no path (success and cancel URLs).
+ *                           On shop.domokuncafe.com set https://shop.domokuncafe.com
+ *   SHOP_HOST               hostname whose / opens the shop (default shop.domokuncafe.com)
+ *   CAFE_SITE_URL           main-site origin for cafe nav on that host (default https://domokuncafe.com)
  *   ADMIN_TOKEN             bearer token for /api/admin/* (orders, packing slips, export)
+ *   SERVE_STATIC            true when this process also serves the pages (the shop subdomain)
  */
 
 const fs = require('fs');
@@ -35,6 +39,101 @@ const CART_TOKEN_RE = /^[A-Za-z0-9_-]{8,80}$/;
 const HOLD_WITHOUT_SESSION_MS = 15 * 60 * 1000;
 const SWEEP_AFTER_MS = 40 * 60 * 1000;
 const STALE_HOLD_MS = 26 * 60 * 60 * 1000;
+const DEFAULT_SHOP_HOST = 'shop.domokuncafe.com';
+const DEFAULT_CAFE_SITE_URL = 'https://domokuncafe.com';
+const ASSET_HREF_RE = /\.(css|js|mjs|map|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|otf|json|txt|xml|webmanifest|pdf)$/i;
+
+function stripTrailingSlash(value) {
+  return String(value || '').replace(/\/$/, '');
+}
+
+function cleanHost(value) {
+  const host = String(value || '').trim().toLowerCase();
+  if (!/^[a-z0-9.-]+$/.test(host)) return DEFAULT_SHOP_HOST;
+  if (host.startsWith('.') || host.endsWith('.') || host.includes('..')) return DEFAULT_SHOP_HOST;
+  return host;
+}
+
+function cleanOrigin(value, fallback) {
+  const origin = stripTrailingSlash(String(value || '').trim());
+  if (!/^https?:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(origin)) return fallback;
+  return origin;
+}
+
+function requestHostname(req) {
+  const host = String((req.headers && req.headers.host) || '').trim().toLowerCase();
+  if (host.startsWith('[')) {
+    const end = host.indexOf(']');
+    return end === -1 ? host : host.slice(0, end + 1);
+  }
+  return host.split(':')[0];
+}
+
+/**
+ * On the shop host, cafe links (home, menu, events, community, and anything
+ * else that is not the shop or a static asset) point at the main site.
+ * Shop paths and stylesheets stay on this host. Absolute /shop URLs that were
+ * written for domokuncafe.com follow PUBLIC_SITE_URL.
+ */
+function rewriteShopHtml(html, options = {}) {
+  const cafe = cleanOrigin(options.cafeSiteUrl, DEFAULT_CAFE_SITE_URL);
+  const shopOrigin = stripTrailingSlash(options.publicSiteUrl || '');
+  let out = String(html);
+  if (/^https?:\/\//i.test(shopOrigin)) {
+    const shopPrefix = shopOrigin + '/shop';
+    for (const prefix of ['https://domokuncafe.com/shop', 'https://www.domokuncafe.com/shop']) {
+      if (prefix !== shopPrefix) out = out.split(prefix).join(shopPrefix);
+    }
+  }
+  return out.replace(/href=(["'])(\/[^"']*)\1/g, (full, quote, href) => {
+    if (href.startsWith('//')) return full;
+    if (href === '/shop' || href.startsWith('/shop/') || href.startsWith('/shop?') || href.startsWith('/shop#')) return full;
+    const pathOnly = href.split(/[?#]/)[0];
+    if (pathOnly.startsWith('/assets/')) return full;
+    if (ASSET_HREF_RE.test(pathOnly)) return full;
+    return 'href=' + quote + cafe + href + quote;
+  });
+}
+
+function resolveInsideRoot(root, urlPath) {
+  let decoded;
+  try {
+    decoded = decodeURIComponent(urlPath);
+  } catch (error) {
+    return null;
+  }
+  if (decoded.includes('\0')) return null;
+  const rootResolved = path.resolve(root);
+  const abs = path.resolve(rootResolved, '.' + (decoded.startsWith('/') ? decoded : '/' + decoded));
+  if (abs !== rootResolved && !abs.startsWith(rootResolved + path.sep)) return null;
+  return abs;
+}
+
+function classifyStatic(root, urlPath) {
+  const abs = resolveInsideRoot(root, urlPath);
+  if (!abs) return { kind: 'invalid' };
+  let stat;
+  try {
+    stat = fs.statSync(abs);
+  } catch (error) {
+    return { kind: 'missing' };
+  }
+  if (stat.isDirectory()) {
+    const index = path.join(abs, 'index.html');
+    try {
+      if (fs.statSync(index).isFile()) return { kind: 'html', file: index, directory: true };
+    } catch (error) {
+      return { kind: 'other' };
+    }
+    return { kind: 'other' };
+  }
+  if (stat.isFile() && /\.html?$/i.test(abs)) return { kind: 'html', file: abs, directory: false };
+  return { kind: 'other' };
+}
+
+function isShopPagePath(urlPath) {
+  return urlPath === '/shop' || urlPath.startsWith('/shop/');
+}
 
 function loadEnvFile() {
   const file = path.join(__dirname, '.env');
@@ -81,10 +180,11 @@ function publicStripeMessage(error) {
   return 'Could not start checkout. ' + msg;
 }
 
-function originAllowed(origin, publicSiteUrl) {
+function originAllowed(origin, publicSiteUrl, shopOrigin) {
   if (!origin) return false;
   const fixed = [
     publicSiteUrl,
+    shopOrigin,
     'https://domokuncafe.com',
     'https://www.domokuncafe.com',
     'http://localhost:3710',
@@ -109,6 +209,9 @@ function stockMessage(error) {
 
 function createApp(options = {}) {
   const publicSiteUrl = String(options.publicSiteUrl || process.env.PUBLIC_SITE_URL || 'http://127.0.0.1:3710').replace(/\/$/, '');
+  const shopHost = cleanHost(options.shopHost != null ? options.shopHost : process.env.SHOP_HOST);
+  const cafeSiteUrl = cleanOrigin(options.cafeSiteUrl != null ? options.cafeSiteUrl : process.env.CAFE_SITE_URL, DEFAULT_CAFE_SITE_URL);
+  const shopOrigin = 'https://' + shopHost;
   const webhookSecret = options.webhookSecret || process.env.STRIPE_WEBHOOK_SECRET || '';
   const automaticTax = options.automaticTax != null
     ? options.automaticTax
@@ -138,7 +241,7 @@ function createApp(options = {}) {
 
   app.use((req, res, next) => {
     const origin = req.headers.origin;
-    if (origin && originAllowed(origin, publicSiteUrl)) {
+    if (origin && originAllowed(origin, publicSiteUrl, shopOrigin)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
@@ -260,11 +363,50 @@ function createApp(options = {}) {
 
   if (serveStatic) {
     const root = path.join(__dirname, '..');
+    const notFoundHtml = '<!doctype html><meta charset="utf-8"><title>Not found | Domo Cafe shop</title><p>That page is not on the shop. <a href="/shop/">Back to the shop</a> or <a href="' + cafeSiteUrl + '/">the cafe</a>.</p>';
+
+    function sendNotFound(res) {
+      res.status(404).type('html').send(notFoundHtml);
+    }
+
+    function sendRewrittenHtml(req, res, file) {
+      if (req.method === 'HEAD') return res.type('html').end();
+      fs.readFile(file, 'utf8', (error, text) => {
+        if (error) return sendNotFound(res);
+        res.type('html').send(rewriteShopHtml(text, { cafeSiteUrl, publicSiteUrl }));
+      });
+    }
+
     app.use((req, res, next) => {
       if (req.path.startsWith('/shop-server') || req.path.includes('.env')) return res.status(404).end();
       next();
     });
+
+    // Shop subdomain only. Other hosts keep today's static site, including
+    // the cafe homepage at /. Unknown shop-host paths 404 instead of that page.
+    app.use((req, res, next) => {
+      if (requestHostname(req) !== shopHost) return next();
+      if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+      if (req.path === '/' || req.path === '/index.html') return res.redirect(302, '/shop/');
+
+      const found = classifyStatic(root, req.path);
+      if (found.kind === 'invalid') return sendNotFound(res);
+      if (isShopPagePath(req.path)) {
+        if (found.kind !== 'html') return next();
+        if (found.directory && !req.path.endsWith('/')) return res.redirect(302, req.path + '/');
+        return sendRewrittenHtml(req, res, found.file);
+      }
+      if (found.kind === 'html') return sendNotFound(res);
+      next();
+    });
+
     app.use(express.static(root));
+
+    app.use((req, res, next) => {
+      if (requestHostname(req) !== shopHost) return next();
+      if (req.path.startsWith('/api/')) return res.status(404).json({ error: 'Not found.' });
+      sendNotFound(res);
+    });
   }
 
   app.use((error, req, res, next) => {
@@ -333,6 +475,7 @@ function createApp(options = {}) {
     const pickup = fulfillment === 'pickup';
     const params = {
       mode: 'payment',
+      // PUBLIC_SITE_URL is the shop origin (https://shop.domokuncafe.com on the subdomain).
       success_url: publicSiteUrl + '/shop/success/?session_id={CHECKOUT_SESSION_ID}',
       cancel_url: publicSiteUrl + '/shop/cancel/?session_id={CHECKOUT_SESSION_ID}',
       expires_at: Math.floor(Date.now() / 1000) + 35 * 60,
@@ -544,7 +687,7 @@ function createApp(options = {}) {
     }
   }
 
-  return { app, inventory, notify, sweep, handleStripeEvent, refreshOrder, publicSiteUrl };
+  return { app, inventory, notify, sweep, handleStripeEvent, refreshOrder, publicSiteUrl, shopHost, cafeSiteUrl };
 }
 
 function publicSession(session) {
@@ -594,9 +737,25 @@ function previewOrder() {
   };
 }
 
+function warnShopHostConfig() {
+  if (process.env.SERVE_STATIC !== 'true') return;
+  const shopHost = cleanHost(process.env.SHOP_HOST);
+  let configured = '';
+  try {
+    configured = new URL(process.env.PUBLIC_SITE_URL || '').hostname.toLowerCase();
+  } catch (error) {
+    configured = '';
+  }
+  const local = !configured || configured === 'localhost' || configured === '127.0.0.1';
+  if (!local && configured !== shopHost) {
+    console.warn('PUBLIC_SITE_URL host (' + configured + ') does not match SHOP_HOST (' + shopHost + '). Stripe success and cancel URLs follow PUBLIC_SITE_URL.');
+  }
+}
+
 function main() {
   loadEnvFile();
   assertTestKey(process.env.STRIPE_SECRET_KEY || '');
+  warnShopHostConfig();
   const port = Number(process.env.PORT || 3710);
   const { app, sweep } = createApp();
   app.listen(port, () => {
@@ -609,4 +768,14 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { createApp, loadEnvFile, assertTestKey, publicSession, previewOrder };
+module.exports = {
+  createApp,
+  loadEnvFile,
+  assertTestKey,
+  publicSession,
+  previewOrder,
+  rewriteShopHtml,
+  requestHostname,
+  cleanHost,
+  cleanOrigin,
+};

@@ -33,20 +33,53 @@ Secrets come only from the environment. Copy `.env.example` to `.env` for local 
 | --- | --- | --- |
 | `STRIPE_SECRET_KEY` | yes, to take payment | Stripe secret key. Use `sk_test_...`. A live key refuses to boot unless `STRIPE_ALLOW_LIVE=true`. |
 | `STRIPE_WEBHOOK_SECRET` | yes, to trust webhooks | Signing secret from the Stripe webhook (`whsec_...`). |
-| `PUBLIC_SITE_URL` | yes | Origin of the shop pages, no path and no trailing slash. Success and cancel URLs are built from this. Local: `http://127.0.0.1:3710`. After the shop is on the cafe domain: `https://domokuncafe.com`. |
+| `PUBLIC_SITE_URL` | yes | Origin of the shop pages, no path and no trailing slash. Success, cancel, and Checkout product-image URLs are built from this. Local: `http://127.0.0.1:3710`. On the shop subdomain: `https://shop.domokuncafe.com`. |
 | `STRIPE_AUTOMATIC_TAX` | no | Default on. Set `false` if Stripe Tax is not ready yet. |
 | `INVENTORY_PATH` | on Railway | File for stock and reservations. Local default: `shop-server/data/inventory.json`. On Railway: `/data/inventory.json`. |
 | `NOTIFY_PATH` | on Railway | Sold-out emails. Local default: `shop-server/data/notify.json`. On Railway: `/data/notify.json`. |
 | `PORT` | no | Default `3710`. Railway sets this. |
-| `SERVE_STATIC` | local only | `true` serves the repo (the cafe site plus `/shop`) from this process. Leave unset on the API-only Railway service. |
+| `SHOP_HOST` | no | Hostname that should open the shop at `/`. Default `shop.domokuncafe.com`. Other hosts (staging, localhost) keep the current site. |
+| `CAFE_SITE_URL` | no | Main-site origin for cafe nav and footer links on `SHOP_HOST`. Default `https://domokuncafe.com`. No path and no trailing slash. |
+| `SERVE_STATIC` | shop subdomain | `true` serves the repo from this process. Required on the `shop.domokuncafe.com` service. Leave unset on the API-only Railway service. Local preview uses it too. |
 | `ALLOW_CHECKOUT_PREVIEW` | no | `true` enables `/shop/success/?session_id=cs_test_preview` as a sample paid order. Keep `false` in production. |
-| `CORS_ORIGINS` | no | Extra browser origins, comma-separated. `https://domokuncafe.com` and `https://www.domokuncafe.com` are already allowed. |
+| `CORS_ORIGINS` | no | Extra browser origins, comma-separated. `https://domokuncafe.com`, `https://www.domokuncafe.com`, and `https://shop.domokuncafe.com` (or `https://` plus `SHOP_HOST`) are already allowed. |
 | `STRIPE_ALLOW_LIVE` | no | Set `true` only when you mean to charge real cards. |
-| `ADMIN_TOKEN` | for staff admin | Bearer token for `/api/admin/*` and the `/shop/admin/` page. 24+ random characters. Unset means admin answers 503. |
+| `ADMIN_TOKEN` | for staff admin | Bearer token for `/api/admin/*` and the `/shop/admin/` page. 24+ random characters. Unset means admin answers 503. The page keeps it in `sessionStorage` for that origin only. The server does not set a cookie. |
 | `ROYALTY_DEFAULT_RATE` | no | Royalty on product revenue in the export. Default `0.08` (NHK DTC rate from the merch PRD). |
 | `ROYALTY_RATES` | no | JSON per variant, e.g. `{"pink-classic":0.08,"white-chef":0}`. Overrides the default. |
 
-The browser learns the API origin from `shop/config.js` (`window.DOMO_SHOP_API_BASE`). That value is public. Leave it empty when this server also serves the pages. On GitHub Pages, set it to this service’s Railway origin.
+The browser learns the API origin from `shop/config.js` (`window.DOMO_SHOP_API_BASE`). That value is public. Leave it empty when this server also serves the pages (localhost and `shop.domokuncafe.com`). On GitHub Pages, set it to this service’s Railway origin.
+
+## Shop subdomain
+
+`domokuncafe.com` stays on GitHub Pages from `main`. The merch shop is a separate Railway service on this branch, at `shop.domokuncafe.com`. Do not point that domain at the marketing service (`node server.js` at the repo root). That process falls unknown paths back to the cafe homepage and does not run checkout.
+
+When the request `Host` is `SHOP_HOST` (default `shop.domokuncafe.com`) and `SERVE_STATIC=true`:
+
+- `GET /` and `GET /index.html` redirect to `/shop/`.
+- Shop HTML is served from this host. Cafe links in the nav and footer (home, menu, events, community, reservations, and any other root path that is not `/shop` or a static asset) are rewritten to `CAFE_SITE_URL` (default `https://domokuncafe.com`). Shop links, stylesheets, scripts, and images stay here.
+- Canonical and Open Graph URLs that were `https://domokuncafe.com/shop...` follow `PUBLIC_SITE_URL`.
+- A path with no file, and cafe HTML such as `/events/`, returns 404. It does not serve the cafe homepage.
+- Any other `Host` (localhost, staging) is unchanged: `/` is the cafe homepage and shop links stay relative.
+
+Stripe return URLs are `{PUBLIC_SITE_URL}/shop/success/` and `{PUBLIC_SITE_URL}/shop/cancel/`. Product images use the same origin when it is `https`. The webhook stays `POST /api/webhook` on this service (`https://shop.domokuncafe.com/api/webhook` once the domain is attached). Staff admin is `https://shop.domokuncafe.com/shop/admin/`. It sends `Authorization: Bearer` from `sessionStorage`. Leave `DOMO_SHOP_API_BASE` empty so the browser calls this same origin. No cookie `Domain` is set, so the token is not shared with `domokuncafe.com`.
+
+Railway settings for this service (set them in the dashboard; do not add a repo-root `railway.toml`, or a later merge could change the marketing services):
+
+| Setting | Value |
+| --- | --- |
+| Branch | `jarvis/merch-shop-tax-admin` (this branch, not `main`) |
+| Root directory | repository root (not `shop-server`) |
+| Build command | `npm install --prefix shop-server` |
+| Start command | `node shop-server/server.js` |
+| Custom domain | `shop.domokuncafe.com` |
+| Health check | `/api/health` |
+| Replicas | 1 |
+| Volume | mount at `/data` |
+
+Env for that service: `SERVE_STATIC=true`, `PUBLIC_SITE_URL=https://shop.domokuncafe.com`, `INVENTORY_PATH=/data/inventory.json`, `NOTIFY_PATH=/data/notify.json`, plus `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, and `ADMIN_TOKEN`. Optional: `SHOP_HOST`, `CAFE_SITE_URL`. Do not set `STRIPE_ALLOW_LIVE` until real cards should be charged.
+
+`shop-server/railway.toml` is for an API-only service whose root directory is `shop-server`. That layout cannot see the HTML in the parent folder. The subdomain service uses the table above instead.
 
 ## Run locally
 
@@ -61,7 +94,7 @@ SERVE_STATIC=true ALLOW_CHECKOUT_PREVIEW=true npm start
 
 Open http://127.0.0.1:3710/shop/
 
-`npm test` covers inventory, shipping amounts, the US-only Checkout payload, oversell refusal, webhook signature checks, refunds, and the notify-me list. Tests do not call Stripe’s network.
+`npm test` covers inventory, shipping amounts, the US-only Checkout payload, oversell refusal, webhook signature checks, refunds, the notify-me list, and the shop host. A request with `Host: shop.domokuncafe.com` gets `/` redirected to `/shop/`, cafe nav links on `https://domokuncafe.com`, and a 404 for unknown paths. Localhost and a staging host still get the cafe homepage and relative shop links. Tests do not call Stripe’s network.
 
 Forward webhooks to your machine with the Stripe CLI (the CLI prints a `whsec_` value; put that in `STRIPE_WEBHOOK_SECRET`):
 
@@ -71,7 +104,9 @@ stripe listen --forward-to localhost:3710/api/webhook
 
 Test card: `4242 4242 4242 4242`, any future expiry, any CVC, any US address.
 
-## Railway
+## Railway (API only)
+
+The steps below are the API-only service (root directory `shop-server`, pages stay elsewhere). For `shop.domokuncafe.com`, use [Shop subdomain](#shop-subdomain) instead. Run one copy of this process. Two services writing the same inventory file will oversell.
 
 1. In the existing Domo Cafe Railway project, create a **new service**. Set the repo root directory to `shop-server` (not the repo root). One replica.
 2. Generate a public domain. That hostname is the API origin.
