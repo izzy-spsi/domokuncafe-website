@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<!--
+  Static fallback for hosts that cannot run server.js (GitHub Pages).
+  On Railway, server.js answers /shop and /shop/* itself (SHOP_MODE / SHOP_ORIGIN) and this file is never served.
+  Keep the origin below in sync with SHOP_ORIGIN.
+-->
+<meta http-equiv="refresh" content="0; url=https://domo-merch-shop-web-staging.up.railway.app/shop/">
+<title>Shop merch | Domo Cafe</title>
+<link rel="icon" type="image/png" href="/domo-cafe-logo-transparent.png">
+<script>
+  (function () {
+    var origin = 'https://domo-merch-shop-web-staging.up.railway.app';
+    location.replace(origin + location.pathname + location.search + location.hash);
+  })();
+</script>
+</head>
+<body style="font-family:'DM Sans',system-ui,sans-serif;background:#FDF8F4;color:#1A0800;text-align:center;padding:3rem 1rem">
+<p>Taking you to the Domo Cafe shop… <a style="color:#CC2222;font-weight:700" href="https://domo-merch-shop-web-staging.up.railway.app/shop/">Open the shop</a></p>
+</body>
+</html>
