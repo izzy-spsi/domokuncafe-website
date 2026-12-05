@@ -37,7 +37,6 @@ body { background: var(--ev-page); }
 .ev-callout__kicker { color: #FFD166; font-size: .74rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
 .ev-callout__title { color: #FF9A3D; font: 1.6rem/1.1 var(--display); margin: 0; }
 .ev-callout__more { font-size: .9rem; font-weight: 700; }
-html.sdd-expired [data-sdd-promo] { display: none !important; }
 .ev-hero__promos { display: grid; gap: .8rem; margin-top: 1.2rem; max-width: 42rem; }
 .ev-hero__promos .ev-callout { display: grid; margin-top: 0; }
 .ev-feature { gap: .4rem; padding: 1.15rem 1.4rem 1.25rem; }
@@ -89,6 +88,21 @@ html.sdd-expired [data-sdd-promo] { display: none !important; }
 .ev-dev-note { background: #FFE600; border: 2px dashed #111; border-radius: 6px; color: #111 !important; display: inline-block; font: 700 .75rem system-ui, sans-serif; padding: .3rem .6rem; }
 .ev-note { color: var(--ev-muted); font-size: .88rem; margin-top: 1.2rem; text-align: center; }
 .ev-note a { color: var(--ev-accent); }
+
+.ev-hero__jump { font-weight: 700; margin: 1rem 0 0; }
+.ev-hero__jump a { color: var(--ev-accent); }
+.ev-section { color: var(--ev-text); padding: 2.5rem 0 0; scroll-margin-top: 80px; }
+.ev-section--past { padding-bottom: 5rem; }
+.ev-calendar { scroll-margin-top: 80px; }
+.ev-section__title { font-size: clamp(1.8rem, 4vw, 2.6rem); margin: 0 0 .6rem; }
+.ev-section .ev-list > .ev-card:first-child { border-top: 0; }
+.ev-card__price { color: var(--ev-text) !important; display: grid; gap: .1rem; }
+.ev-card__price span { color: var(--ev-muted); font-size: .85rem; }
+.ev-card__price--tbd strong, .ev-card__tbd { color: var(--ev-accent); }
+.ev-card__tbd { font-size: .9rem; font-weight: 700; }
+.ev-card__tag { background: var(--ev-line); border-radius: 999px; color: var(--ev-muted); display: inline-block; font: 700 .68rem var(--body); letter-spacing: .1em; padding: .25rem .6rem; text-transform: uppercase; vertical-align: middle; }
+.ev-card--past .ev-card__date { filter: grayscale(.85); opacity: .65; }
+.ev-card--past h3 { color: var(--ev-muted); }
 
 @media (max-width: 760px) {
   .cal-grid { display: none; }

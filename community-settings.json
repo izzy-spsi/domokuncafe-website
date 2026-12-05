@@ -1,0 +1,49 @@
+{
+  "_readme": "Domo Community Tuesday settings. The /community page and the server both read this file. Anything with \"placeholder\": true is NOT decided yet and shows a TBD flag on the page until Izzy confirms it; set placeholder to false once confirmed.",
+  "updated": "2026-12-05",
+  "showPlaceholderFlags": true,
+  "program": {
+    "name": "Domo Community Tuesday",
+    "donationPercent": {
+      "value": 15,
+      "display": "about 15%",
+      "placeholder": true,
+      "note": "Izzy: 'about 15%'. Final percent not decided."
+    },
+    "hours": {
+      "value": "TBD",
+      "display": "Hours to be announced",
+      "placeholder": true,
+      "note": "Which Tuesday hours count (all day, dinner only, etc.) is not decided."
+    },
+    "cap": {
+      "value": null,
+      "display": "Cap to be announced",
+      "placeholder": true,
+      "note": "Maximum donation per night, if any, is not decided."
+    },
+    "qualifyingSales": {
+      "value": "Food and drink sales on checks tagged with the group's code",
+      "display": "Food and drink sales on checks tagged with your group's code (final rules to be announced)",
+      "placeholder": true,
+      "note": "What counts as qualifying (tax, tips, gift cards, merch, alcohol, delivery, Domo Hour items) is not decided."
+    },
+    "guestsPayFullPrice": true,
+    "groupsPerTuesday": 1,
+    "payoutDays": 14,
+    "codeRequired": true
+  },
+  "booking": {
+    "weeksAhead": 16,
+    "minLeadDays": 14,
+    "taxInfoRequired": "ein-or-w9",
+    "_taxInfoRequired_options": "\"ein-or-w9\" = applicant must give an EIN or upload a W-9; \"none\" = both optional",
+    "maxGuests": 500
+  },
+  "upload": {
+    "maxBytes": 5242880,
+    "types": ["application/pdf", "image/jpeg", "image/png"]
+  },
+  "codePrefix": "DOMO-TUE-",
+  "apiBase": ""
+}

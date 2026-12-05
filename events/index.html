@@ -54,15 +54,6 @@
   <link rel="stylesheet" href="/assets/reserve-highlight.css">
   <script src="/assets/reserve-highlight.js"></script>
   <script src="/seasons/seasons.js"></script>
-  <script>
-    /* Spooky Dinner with Domo — auto-hides after Oct 31, 2026 (America/Los_Angeles). */
-    (function () {
-      if (Date.now() >= Date.parse('2026-11-01T07:00:00.000Z')) {
-        document.documentElement.classList.add('sdd-expired');
-      }
-    })();
-  </script>
-  <script src="/assets/reserve-highlight.js"></script>
   <script src="/events/events-data.js" defer></script>
   <script src="/events/events.js" defer></script>
 <!-- Meta Pixel Code --><script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js'); fbq('init', '29927113976873719'); fbq('track', 'PageView');</script><noscript><img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=29927113976873719&ev=PageView&noscript=1"/></noscript><!-- End Meta Pixel Code -->
@@ -73,7 +64,7 @@
     <a class="brand" href="/" aria-label="Domo Cafe home"><img src="/domo-cafe-logo-transparent.png" alt="Domo Cafe"></a>
     <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open menu">☰</button>
     <nav class="site-nav" id="site-nav" aria-label="Main navigation">
-      <a class="nav-hl nav-priority" href="/#domo-hour">Domo Hour</a><a class="nav-priority" href="/events/" aria-current="page">Events</a><a class="nav-priority nav-reserve" href="/reservations/">Reserve <span class="rsv-new">New</span></a><a class="nav-priority" href="/waitlist/">Waitlist</a><a href="/#menu">Menu</a><a href="/#story">Our Story</a><a href="/#visit">Visit</a><a href="/#faq">FAQ</a>
+      <a class="nav-hl nav-priority" href="/#domo-hour">Domo Hour</a><a class="nav-priority" href="/events/" aria-current="page">Events</a><a class="nav-priority nav-reserve" href="/reservations/">Reserve <span class="rsv-new">New</span></a><a class="nav-priority" href="/waitlist/">Waitlist</a><a href="/shop/">Shop</a><a href="/#menu">Menu</a><a href="/#story">Our Story</a><a href="/#visit">Visit</a><a href="/#faq">FAQ</a>
       <a class="button button--nav" href="https://www.toasttab.com/domo-cafe-8340-la-palma-avenue/" target="_blank" rel="noopener">Order Now</a>
     </nav>
   </header>
@@ -93,13 +84,17 @@
         <p class="eyebrow">Domo Cafe · Buena Park</p>
         <h1 id="events-heading">Events at Domo Cafe</h1>
         <p class="ev-hero__lede">Seasonal celebrations, community nights and character moments at our Buena Park cafe. Tap any event to add it to your calendar.</p>
-        <div class="ev-hero__promos">
-          <article class="ev-callout ev-feature" data-sdd-promo aria-labelledby="spooky-dinner-heading">
-            <span class="ev-callout__kicker">Sat, Oct 31, 2026 · 7:30–9:00 PM Pacific · From $50</span>
-            <h2 class="ev-callout__title" id="spooky-dinner-heading">Spooky Dinner with Domo</h2>
-            <p class="ev-feature__note">Private ticketed dinner. Every guest needs a ticket — this is not a walk-in. Cafe walk-ins are still welcome outside the event.</p>
-            <a class="ev-btn ev-btn--primary" href="https://toast.app/r/domo-cafe-8340-la-palma-avenue/events/dine-with-domo?deeplink=true" target="_blank" rel="noopener">Get tickets</a>
-          </article>
+        <p class="ev-hero__jump"><a href="#upcoming">Upcoming</a> · <a href="#cal-title">Calendar</a> · <a href="#past">Past events</a></p>
+      </div>
+    </section>
+
+    <section class="ev-section" id="upcoming" aria-labelledby="upcoming-heading">
+      <div class="container">
+        <div class="cal-card">
+          <h2 class="ev-section__title" id="upcoming-heading">Upcoming</h2>
+          <div class="ev-list" data-events-upcoming>
+            <noscript><p class="ev-empty">Turn on JavaScript to see upcoming events, or follow <a href="https://www.instagram.com/domokuncafe">@domokuncafe on Instagram</a> for event news.</p></noscript>
+          </div>
         </div>
       </div>
     </section>
@@ -118,6 +113,15 @@
           </div>
         </div>
         <p class="ev-note">All times are Pacific (Buena Park). Plans can change, so follow <a href="https://www.instagram.com/domokuncafe" target="_blank" rel="noopener">@domokuncafe</a> for day-of updates.</p>
+      </div>
+    </section>
+
+    <section class="ev-section ev-section--past" id="past" aria-labelledby="past-heading">
+      <div class="container">
+        <div class="cal-card">
+          <h2 class="ev-section__title" id="past-heading">Past events</h2>
+          <div class="ev-list" data-events-past></div>
+        </div>
       </div>
     </section>
 

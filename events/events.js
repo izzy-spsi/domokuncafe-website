@@ -27,6 +27,12 @@
     ['https://www.facebook.com/domokuncafe', 'Facebook', 'Domo Cafe on Facebook']
   ];
   var data = window.DOMO_EVENTS || {};
+  var TOAST_EVENTS = 'https://toast.app/r/domo-cafe-8340-la-palma-avenue/events/';
+  var PRICING_DEFAULTS = {
+    mode: 'all-in', mandatoryChargePct: 0,
+    allInSuffix: 'per guest, all-in', allInNote: 'Includes the {pct}% service charge that goes to our staff.',
+    gratuitySuffix: 'per guest', gratuityLabel: '+ {pct}% gratuity — goes to staff', tbdLabel: 'Price coming soon'
+  };
 
   function esc(value) {
     return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
@@ -120,6 +126,9 @@
         copy.until = copy.date;
       }
       copy.id = slug({ date: copy.repeat ? copy.repeat.from : copy.date, title: copy.title });
+      copy.toastSlug = String(copy.toastSlug || '').trim().replace(/^\/+|\/+$/g, '');
+      if (copy.toastSlug) copy.link = TOAST_EVENTS + encodeURIComponent(copy.toastSlug);
+      if (!Array.isArray(copy.tbd)) copy.tbd = [];
       out.push(copy);
     });
     return out.sort(function (a, b) { return (a.date + (a.startTime || '00:00')).localeCompare(b.date + (b.startTime || '00:00')); });
@@ -176,7 +185,7 @@
   }
 
   function formatTime(ev) {
-    if (!ev.startTime) return 'All day';
+    if (!ev.startTime) return ev.tbd && ev.tbd.indexOf('time') > -1 ? 'Time TBD' : 'All day';
     var s = clock(ev.startTime);
     if (!ev.endTime) return s.text + ' ' + s.ampm;
     var e = clock(ev.endTime);
@@ -341,10 +350,78 @@
     });
   }
 
+  /* ---------- upcoming / past + ticket prices ---------- */
+  function pricing() {
+    var cfg = {}, src = window.DOMO_EVENT_PRICING || {};
+    for (var k in PRICING_DEFAULTS) cfg[k] = src[k] != null ? src[k] : PRICING_DEFAULTS[k];
+    cfg.mode = cfg.mode === 'gratuity' ? 'gratuity' : 'all-in';
+    return cfg;
+  }
+  function money(n) { return '$' + (Math.round(n * 100) % 100 ? n.toFixed(2) : String(Math.round(n))); }
+
+  // { main, note } for an event's ticket price, or null when the event has no price to show.
+  function priceInfo(ev) {
+    var cfg = pricing();
+    var price = Number(ev.ticketPrice);
+    var hasPrice = ev.ticketPrice != null && ev.ticketPrice !== '' && isFinite(price) && price >= 0;
+    if (!hasPrice) return ev.tbd && ev.tbd.indexOf('price') > -1 ? { main: cfg.tbdLabel, note: '', tbd: true } : null;
+    var pct = ev.mandatoryChargePct != null && isFinite(Number(ev.mandatoryChargePct)) ? Number(ev.mandatoryChargePct) : Number(cfg.mandatoryChargePct) || 0;
+    function fill(t) { return String(t || '').replace(/\{pct\}/g, String(pct)); }
+    if (cfg.mode === 'gratuity' && pct > 0) return { main: money(price) + ' ' + cfg.gratuitySuffix + ' ' + fill(cfg.gratuityLabel), note: '' };
+    if (cfg.mode === 'gratuity') return { main: money(price) + ' ' + cfg.gratuitySuffix, note: '' };
+    var total = Math.round(price * (1 + pct / 100) * 100) / 100;
+    return { main: money(total) + ' ' + cfg.allInSuffix, note: pct > 0 ? fill(cfg.allInNote) : '' };
+  }
+
+  // Past = archived, or its last day is before today (Pacific). Ongoing listings never go past.
+  function isPast(ev, today) { return !!ev.archived || seriesEnd(ev) < (today || laToday()); }
+  function split(events, today) {
+    var up = [], past = [];
+    events.forEach(function (ev) { (isPast(ev, today) ? past : up).push(ev); });
+    past.reverse();
+    return { upcoming: up, past: past };
+  }
+
+  function badgeHtml(ev) {
+    var p2 = parts(ev.repeat ? ev.repeat.from : ev.date), p3 = parts(ev.repeat && ev.repeat.until ? ev.repeat.until : (ev.until || ev.date));
+    if (ev.repeat && !ev.repeat.until && ev.startTime && ev.endTime) {
+      var start = clock(ev.startTime), end = clock(ev.endTime);
+      var ampm = start.ampm === end.ampm ? start.ampm : start.ampm + '–' + end.ampm;
+      return '<span>' + esc(shortWhen(ev)) + '</span><strong>' + esc(start.text + '–' + end.text) + '</strong><span>' + esc(ampm.toUpperCase()) + '</span>';
+    }
+    if (ev.repeat) return '<span>' + esc(shortWhen(ev)) + '</span><strong>' + MONTHS[p2[1] - 1].slice(0, 3) + '</strong><span>' + p2[2] + '–' + p3[2] + '</span>';
+    return '<span>' + DAYS[weekday(ev.date)].slice(0, 3) + '</span><strong>' + p2[2] + '</strong><span>' + MONTHS[p2[1] - 1].slice(0, 3) + '</span>';
+  }
+
+  // One event card. opts: { id: true } adds the anchor id (calendar list only), { past: true } archives it.
+  function cardHtml(ev, opts) {
+    opts = opts || {};
+    var past = opts.past != null ? opts.past : isPast(ev);
+    var price = past ? null : priceInfo(ev);
+    var ticket = !past && ev.link;
+    var external = ticket && /^https?:/.test(ev.link);
+    return '<article class="ev-card' + (past ? ' ev-card--past' : '') + '"' + (opts.id ? ' id="' + esc(ev.id) + '"' : '') + '>' +
+      '<div class="ev-card__date' + (ev.repeat && !ev.repeat.until ? ' ev-card__date--ongoing' : '') + '" aria-hidden="true">' + badgeHtml(ev) + '</div>' +
+      '<div class="ev-card__body">' +
+        (ev.image ? '<img class="ev-card__art" src="' + esc(ev.image) + '" alt="">' : '') +
+        (ev.series ? '<p class="ev-card__series">' + esc(ev.series) + '</p>' : '') +
+        '<h3>' + esc(ev.title) + (past ? ' <span class="ev-card__tag">Past event</span>' : '') + '</h3>' +
+        '<p class="ev-card__when"><time datetime="' + esc(ev.date + (ev.startTime ? 'T' + ev.startTime : '')) + '">' + esc(whenLabel(ev)) + ' · ' + esc(formatTime(ev)) + '</time></p>' +
+        (price ? '<p class="ev-card__price' + (price.tbd ? ' ev-card__price--tbd' : '') + '"><strong>' + esc(price.main) + '</strong>' + (price.note ? '<span>' + esc(price.note) + '</span>' : '') + '</p>' : '') +
+        (ev.description ? '<p>' + esc(ev.description) + '</p>' : '') +
+        (!past && ev.tbd.length ? '<p class="ev-card__tbd">Details coming soon: ' + esc(ev.tbd.join(', ')) + '. Follow @domokuncafe for the announcement.</p>' : '') +
+        (past ? '' : '<div class="ev-card__actions">' +
+          (ticket ? '<a class="ev-btn ev-btn--primary" href="' + esc(ev.link) + '"' + (external ? ' target="_blank" rel="noopener"' : '') + '>' + esc(ev.linkLabel || (ev.toastSlug ? 'Get tickets' : 'Details')) + '</a>' : '') +
+          calendarButtons(ev) +
+        '</div>') +
+      '</div>' +
+    '</article>';
+  }
+
   window.DomoEvents = {
     list: list, between: between, occurrenceDates: occurrenceDates, formatDate: formatDate, formatTime: formatTime, whenLabel: whenLabel, shortWhen: shortWhen, socialLinks: socialLinks, googleUrl: googleUrl,
     icsFor: icsFor, downloadIcs: downloadIcs, jsonLd: jsonLd, injectJsonLd: injectJsonLd, calendarButtons: calendarButtons,
-    bindIcs: bindIcs, comingSoon: function (month) { return (data.comingSoon || {})[month] || ''; }, today: laToday, esc: esc, MONTHS: MONTHS
+    bindIcs: bindIcs, cardHtml: cardHtml, priceInfo: priceInfo, isPast: isPast, split: split, comingSoon: function (month) { return (data.comingSoon || {})[month] || ''; }, today: laToday, esc: esc, MONTHS: MONTHS
   };
 
   /* ---------- /events/ calendar page ---------- */
@@ -390,7 +467,7 @@
         var dayEvents = monthEvents.filter(function (ev) { return occursOn(ev, date); });
         cells += '<li class="cal-day' + (date === today ? ' cal-day--today' : '') + (dayEvents.length ? ' cal-day--has' : '') + '"><span class="cal-num">' + day + '</span>' +
           dayEvents.map(function (ev) {
-            return '<a class="cal-chip" tabindex="-1" href="#' + ev.id + '"><span class="cal-chip__time">' + esc(ev.startTime ? formatTime({ startTime: ev.startTime }) : 'All day') + '</span> ' + esc(ev.title) + '</a>';
+            return '<a class="cal-chip" tabindex="-1" href="#' + ev.id + '"><span class="cal-chip__time">' + esc(ev.startTime ? formatTime({ startTime: ev.startTime }) : formatTime({ tbd: ev.tbd })) + '</span> ' + esc(ev.title) + '</a>';
           }).join('') + '</li>';
       }
       gridEl.innerHTML = cells;
@@ -403,32 +480,7 @@
           (preview ? '<p class="ev-dev-note">Preview note: add events for this month in events/events-data.js</p>' : '') + '</div>';
       } else {
         listEl.innerHTML = '<h3 class="ev-list__title">' + monthEvents.length + (monthEvents.length === 1 ? ' event' : ' events') + ' in ' + esc(monthLabel(month)) + '</h3>' +
-          monthEvents.map(function (ev) {
-            var p2 = parts(ev.repeat ? ev.repeat.from : ev.date), p3 = parts(ev.repeat && ev.repeat.until ? ev.repeat.until : (ev.until || ev.date));
-            var badge = ev.repeat && !ev.repeat.until && ev.startTime && ev.endTime
-              ? (function () {
-                  var start = clock(ev.startTime), end = clock(ev.endTime);
-                  var ampm = start.ampm === end.ampm ? start.ampm : start.ampm + '–' + end.ampm;
-                  return '<span>' + esc(shortWhen(ev)) + '</span><strong>' + esc(start.text + '–' + end.text) + '</strong><span>' + esc(ampm.toUpperCase()) + '</span>';
-                })()
-              : ev.repeat
-              ? '<span>' + esc(shortWhen(ev)) + '</span><strong>' + MONTHS[p2[1] - 1].slice(0, 3) + '</strong><span>' + p2[2] + '–' + p3[2] + '</span>'
-              : '<span>' + DAYS[weekday(ev.date)].slice(0, 3) + '</span><strong>' + p2[2] + '</strong><span>' + MONTHS[p2[1] - 1].slice(0, 3) + '</span>';
-            return '<article class="ev-card" id="' + esc(ev.id) + '">' +
-              '<div class="ev-card__date' + (ev.repeat && !ev.repeat.until ? ' ev-card__date--ongoing' : '') + '" aria-hidden="true">' + badge + '</div>' +
-              '<div class="ev-card__body">' +
-                (ev.image ? '<img class="ev-card__art" src="' + esc(ev.image) + '" alt="">' : '') +
-                (ev.series ? '<p class="ev-card__series">' + esc(ev.series) + '</p>' : '') +
-                '<h3>' + esc(ev.title) + '</h3>' +
-                '<p class="ev-card__when"><time datetime="' + esc(ev.date + (ev.startTime ? 'T' + ev.startTime : '')) + '">' + esc(whenLabel(ev)) + ' · ' + esc(formatTime(ev)) + '</time></p>' +
-                (ev.description ? '<p>' + esc(ev.description) + '</p>' : '') +
-                '<div class="ev-card__actions">' +
-                  (ev.link ? '<a class="ev-btn ev-btn--primary" href="' + esc(ev.link) + '"' + (/^https?:/.test(ev.link) ? ' target="_blank" rel="noopener"' : '') + '>' + esc(ev.linkLabel || 'Details') + '</a>' : '') +
-                  calendarButtons(ev) +
-                '</div>' +
-              '</div>' +
-            '</article>';
-          }).join('') +
+          monthEvents.map(function (ev) { return cardHtml(ev, { id: true }); }).join('') +
           (!hasOneOff && window.DomoEvents.comingSoon(month)
             ? '<div class="ev-empty ev-empty--more"><h3>More coming soon</h3><p>' + esc(window.DomoEvents.comingSoon(month)) + '</p><p class="ev-empty__links">' + socialLinks('button', 'button--outline') + '</p></div>'
             : '');
@@ -449,9 +501,67 @@
     injectJsonLd(events);
   }
 
+  /* ---------- /events/ Upcoming + Past lists ---------- */
+  function initLists(upEl, pastEl) {
+    var events = list();
+    var groups = split(events);
+    if (upEl) {
+      upEl.innerHTML = groups.upcoming.length
+        ? groups.upcoming.map(function (ev) { return cardHtml(ev, { past: false }); }).join('')
+        : '<div class="ev-empty"><h3>New events coming soon</h3><p>Follow @domokuncafe on Instagram, TikTok and Facebook for announcements.</p><p class="ev-empty__links">' + socialLinks('button', 'button--outline') + '</p></div>';
+      bindIcs(upEl, events);
+    }
+    if (pastEl) {
+      pastEl.innerHTML = groups.past.length
+        ? groups.past.map(function (ev) { return cardHtml(ev, { past: true }); }).join('')
+        : '<p class="ev-note">Past events will show up here.</p>';
+    }
+  }
+
+  /* ---------- home page "Next up" block ---------- */
+  function initHome(el) {
+    var max = Number(el.getAttribute('data-max')) || 3;
+    var next = split(list()).upcoming.filter(function (ev) { return !ev.repeat; }).slice(0, max);
+    if (!next.length) { el.hidden = true; return; }
+    el.innerHTML = next.map(function (ev) {
+      var price = priceInfo(ev);
+      return '<article class="home-ev">' +
+        '<p class="home-ev__when">' + esc(formatDate(ev.date, { short: true })) + ' · ' + esc(formatTime(ev)) + '</p>' +
+        '<h3>' + esc(ev.title) + '</h3>' +
+        (price ? '<p class="home-ev__price">' + esc(price.main) + '</p>' : '') +
+        (ev.description ? '<p>' + esc(ev.description) + '</p>' : '') +
+        '<p class="home-ev__actions">' +
+          (ev.toastSlug ? '<a class="button" href="' + esc(ev.link) + '" target="_blank" rel="noopener">' + esc(ev.linkLabel || 'Get tickets') + ' <span aria-hidden="true">↗</span></a>' : '') +
+          '<a class="button button--outline" href="/events/#upcoming">Event details</a>' +
+        '</p>' +
+      '</article>';
+    }).join('');
+    el.hidden = false;
+  }
+
+  /* ---------- home page "Next up" strip (replaces one-off promo banners) ---------- */
+  function initNextStrip(el) {
+    var ev = split(list()).upcoming.filter(function (e) { return !e.repeat; })[0];
+    if (!ev) { el.hidden = true; return; }
+    var price = priceInfo(ev);
+    var bits = [formatDate(ev.date), formatTime(ev)];
+    if (price) bits.push(price.main);
+    el.innerHTML = '<div class="container next-ev__inner"><p><strong>Next up: ' + esc(ev.title) + '</strong> ' + esc(bits.join(' · ')) + '</p>' +
+      (ev.toastSlug
+        ? '<a class="next-ev__link" href="' + esc(ev.link) + '" target="_blank" rel="noopener">' + esc(ev.linkLabel || 'Get tickets') + '</a>'
+        : '<a class="next-ev__link" href="/events/#upcoming">See details</a>') + '</div>';
+    el.hidden = false;
+  }
+
   function boot() {
     var app = document.getElementById('events-app');
     if (app) initCalendar(app);
+    var up = document.querySelector('[data-events-upcoming]'), past = document.querySelector('[data-events-past]');
+    if (up || past) initLists(up, past);
+    var home = document.querySelector('[data-home-events]');
+    if (home) initHome(home);
+    var strip = document.querySelector('[data-home-next]');
+    if (strip) initNextStrip(strip);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
