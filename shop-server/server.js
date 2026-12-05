@@ -8,6 +8,7 @@
  *   STRIPE_SECRET_KEY       sk_test_... (live keys are refused unless STRIPE_ALLOW_LIVE=true)
  *   STRIPE_WEBHOOK_SECRET   whsec_...
  *   PUBLIC_SITE_URL         origin of the shop pages, no path (success and cancel URLs)
+ *   ADMIN_TOKEN             bearer token for /api/admin/* (orders, packing slips, export)
  */
 
 const fs = require('fs');
@@ -15,10 +16,15 @@ const path = require('path');
 const express = require('express');
 const { Inventory } = require('./inventory');
 const { NotifyList } = require('./notify');
+const { snapshotFromSession, financialsFromPaymentIntent, exportRow } = require('./orders');
+const { createAdminRouter } = require('./admin');
 const {
   PRICE_CENTS,
   VARIANTS,
   PICKUP_ADDRESS,
+  CAFE_TAX_ADDRESS,
+  PRODUCT_TAX_CODE,
+  SHIPPING_TAX_CODE,
   shippingQuote,
   normalizeItems,
   sameItems,
@@ -118,6 +124,7 @@ function createApp(options = {}) {
   const stripe = options.stripe !== undefined
     ? options.stripe
     : (process.env.STRIPE_SECRET_KEY ? require('stripe')(process.env.STRIPE_SECRET_KEY) : null);
+  const adminToken = options.adminToken != null ? options.adminToken : (process.env.ADMIN_TOKEN || '');
 
   const cartChains = new Map();
   const app = express();
@@ -135,7 +142,7 @@ function createApp(options = {}) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
     }
     if (req.method === 'OPTIONS') return res.sendStatus(204);
     next();
@@ -147,6 +154,7 @@ function createApp(options = {}) {
       stripe: Boolean(stripe),
       automaticTax,
       publicSiteUrl,
+      admin: adminToken.length >= 24,
     });
   });
 
@@ -175,6 +183,14 @@ function createApp(options = {}) {
   });
 
   app.use(express.json({ limit: '32kb' }));
+
+  app.use('/api/admin', createAdminRouter({
+    adminToken,
+    inventory,
+    stripe,
+    refreshOrder,
+    exportRow,
+  }));
 
   app.post('/api/notify', async (req, res, next) => {
     try {
@@ -286,11 +302,23 @@ function createApp(options = {}) {
     }
 
     try {
+      // Pickup: the sale happens at the cafe, so the cafe is the tax location.
+      // A Customer whose shipping address is the cafe makes Stripe Tax use it,
+      // and Checkout then skips the shipping-address form.
+      const pickupCustomer = fulfillment === 'pickup'
+        ? await stripe.customers.create({
+          name: 'Cafe pickup',
+          description: 'Domo Cafe merch pickup ' + reservation.id,
+          shipping: { name: 'Domo Cafe pickup', address: CAFE_TAX_ADDRESS },
+          metadata: { reservation_id: reservation.id, purpose: 'merch-pickup-tax-location' },
+        })
+        : null;
       const session = await stripe.checkout.sessions.create(sessionParams({
         reservation,
         items,
         fulfillment,
         quote,
+        pickupCustomer,
       }));
       await inventory.attachSession(reservation.id, session.id, session.url);
       return { url: session.url, sessionId: session.id };
@@ -300,32 +328,35 @@ function createApp(options = {}) {
     }
   }
 
-  function sessionParams({ reservation, items, fulfillment, quote }) {
+  function sessionParams({ reservation, items, fulfillment, quote, pickupCustomer }) {
     const imagesOk = publicSiteUrl.startsWith('https://');
-    return {
+    const pickup = fulfillment === 'pickup';
+    const params = {
       mode: 'payment',
       success_url: publicSiteUrl + '/shop/success/?session_id={CHECKOUT_SESSION_ID}',
       cancel_url: publicSiteUrl + '/shop/cancel/?session_id={CHECKOUT_SESSION_ID}',
       expires_at: Math.floor(Date.now() / 1000) + 35 * 60,
       client_reference_id: reservation.id,
       phone_number_collection: { enabled: true },
-      billing_address_collection: 'auto',
-      shipping_address_collection: { allowed_countries: ['US'] },
+      billing_address_collection: pickup ? 'required' : 'auto',
       automatic_tax: { enabled: automaticTax },
-      custom_text: {
-        shipping_address: {
-          message: fulfillment === 'pickup'
-            ? 'Pickup is free at ' + PICKUP_ADDRESS + '. A US address is still required for the receipt.'
-            : 'USPS Ground Advantage to the 50 US states. Ships within 2 business days. $4.95 for one set, free on two or more.',
+      custom_text: pickup
+        ? {
+          submit: { message: 'Free cafe pickup at ' + PICKUP_ADDRESS + '. Sales tax is figured at the cafe address. Guest checkout for Domo Cafe merch. This is not a food order.' },
+        }
+        : {
+          shipping_address: {
+            message: 'USPS Ground Advantage to the 50 US states. Ships within 2 business days. $4.95 for one set, free on two or more.',
+          },
+          submit: { message: 'Guest checkout for Domo Cafe merch. This is not a food order.' },
         },
-        submit: { message: 'Guest checkout for Domo Cafe merch. This is not a food order.' },
-      },
       shipping_options: [{
         shipping_rate_data: {
           type: 'fixed_amount',
           fixed_amount: { amount: quote.cents, currency: 'usd' },
           display_name: quote.label,
           tax_behavior: 'exclusive',
+          tax_code: SHIPPING_TAX_CODE,
           delivery_estimate: {
             minimum: { unit: 'business_day', value: quote.estimate.minimum },
             maximum: { unit: 'business_day', value: quote.estimate.maximum },
@@ -337,7 +368,7 @@ function createApp(options = {}) {
         const productData = {
           name: variant.productName + ' — ' + variant.name,
           description: variant.description,
-          tax_code: 'txcd_99999999',
+          tax_code: PRODUCT_TAX_CODE,
         };
         if (imagesOk) productData.images = [publicSiteUrl + variant.image];
         return {
@@ -365,6 +396,12 @@ function createApp(options = {}) {
         },
       },
     };
+    if (pickup && pickupCustomer) {
+      params.customer = pickupCustomer.id;
+    } else {
+      params.shipping_address_collection = { allowed_countries: ['US'] };
+    }
+    return params;
   }
 
   async function reuseOpenSession(reservation) {
@@ -419,8 +456,16 @@ function createApp(options = {}) {
     if (!object) return;
     if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
       if (object.payment_status !== 'paid' && object.payment_status !== 'no_payment_required') return;
-      const result = await inventory.fulfill(object.metadata && object.metadata.reservation_id, object.id, event.id);
+      const reservationId = object.metadata && object.metadata.reservation_id;
+      const result = await inventory.fulfill(reservationId, object.id, event.id);
       if (result.missing) throw new Error('Reservation missing for ' + event.type);
+      // Order details are a convenience copy. Never fail the webhook over them.
+      try {
+        await inventory.setOrder(reservationId, snapshotFromSession(object));
+        await refreshOrder(reservationId);
+      } catch (error) {
+        console.error('Order snapshot failed', reservationId, error.message);
+      }
       return;
     }
     if (event.type === 'checkout.session.expired' || event.type === 'checkout.session.async_payment_failed') {
@@ -432,6 +477,11 @@ function createApp(options = {}) {
     if (event.type === 'charge.refunded') {
       const reservationId = await reservationIdFromCharge(object);
       if (!reservationId) return;
+      try {
+        await refreshOrder(reservationId, { force: true });
+      } catch (error) {
+        console.error('Refund refresh failed', reservationId, error.message);
+      }
       const result = await inventory.restoreRefund(reservationId, {
         chargeId: object.id,
         amount: object.amount,
@@ -448,6 +498,27 @@ function createApp(options = {}) {
     const paymentIntentId = typeof charge.payment_intent === 'string' ? charge.payment_intent : charge.payment_intent.id;
     const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId);
     return paymentIntent.metadata && paymentIntent.metadata.reservation_id;
+  }
+
+  /**
+   * Fill in missing order details from Stripe: the session snapshot (for orders
+   * paid before snapshots existed) and the fee/net balance transaction, which
+   * can lag the webhook. Returns the reservation.
+   */
+  async function refreshOrder(reservationId, { force } = {}) {
+    let reservation = inventory.get(reservationId);
+    if (!reservation || reservation.status !== 'fulfilled' || !stripe) return reservation;
+    const order = reservation.order || {};
+    if (!order.sessionId && reservation.sessionId) {
+      const session = await stripe.checkout.sessions.retrieve(reservation.sessionId);
+      reservation = await inventory.setOrder(reservationId, snapshotFromSession(session));
+    }
+    const current = reservation.order || {};
+    if (current.paymentIntentId && (force || !current.financials)) {
+      const financials = await financialsFromPaymentIntent(stripe, current.paymentIntentId);
+      if (financials) reservation = await inventory.setOrder(reservationId, { financials, financialsAt: Date.now() });
+    }
+    return reservation;
   }
 
   async function sweep(now) {
@@ -473,7 +544,7 @@ function createApp(options = {}) {
     }
   }
 
-  return { app, inventory, notify, sweep, handleStripeEvent, publicSiteUrl };
+  return { app, inventory, notify, sweep, handleStripeEvent, refreshOrder, publicSiteUrl };
 }
 
 function publicSession(session) {

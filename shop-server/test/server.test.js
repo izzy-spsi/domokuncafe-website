@@ -54,6 +54,7 @@ function request(server, method, urlPath, body, headers) {
 test('shipping is 4.95 for one set, free for two, free for pickup, and US-only', async () => {
   const stores = tempPaths();
   const created = [];
+  const customers = [];
   const stripe = {
     checkout: {
       sessions: {
@@ -65,6 +66,12 @@ test('shipping is 4.95 for one set, free for two, free for pickup, and US-only',
           return { id, status: 'open', url: 'https://checkout.stripe.com/c/pay/' + id, payment_status: 'unpaid', metadata: {} };
         },
         async expire() { return { status: 'expired' }; },
+      },
+    },
+    customers: {
+      async create(params) {
+        customers.push(params);
+        return { id: 'cus_test_' + customers.length };
       },
     },
   };
@@ -111,6 +118,17 @@ test('shipping is 4.95 for one set, free for two, free for pickup, and US-only',
     assert.equal(created[2].shipping_options[0].shipping_rate_data.fixed_amount.amount, 0);
     assert.match(created[2].shipping_options[0].shipping_rate_data.display_name, /8340 La Palma Ave Ste R/);
     assert.equal(created[2].metadata.location, 'cafe');
+    // Pickup is taxed at the cafe: a Customer shipped to the cafe, no address form.
+    assert.equal(customers.length, 1);
+    assert.equal(customers[0].shipping.address.line1, '8340 La Palma Ave');
+    assert.equal(customers[0].shipping.address.postal_code, '90620');
+    assert.equal(created[2].customer, 'cus_test_1');
+    assert.equal(created[2].shipping_address_collection, undefined);
+    assert.equal(created[2].billing_address_collection, 'required');
+    assert.equal(created[2].automatic_tax.enabled, true);
+    assert.equal(created[0].shipping_options[0].shipping_rate_data.tax_code, 'txcd_92010001');
+    assert.equal(created[0].line_items[0].price_data.product_data.tax_code, 'txcd_99999999');
+    assert.equal(created[0].line_items[0].price_data.tax_behavior, 'exclusive');
     assert.equal(stores.inventory.publicStock().variants['white-chef'].cafe, 49);
     assert.equal(stores.inventory.publicStock().variants['white-chef'].home, 49);
   } finally {
@@ -133,6 +151,7 @@ test('checkout refuses to oversell and restores stock when Stripe fails', async 
         async expire() { return {}; },
       },
     },
+    customers: { async create() { return { id: 'cus_test_x' }; } },
   };
   const { app } = createApp({
     inventory: stores.inventory,

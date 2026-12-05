@@ -1,0 +1,258 @@
+/* Staff merch admin. Talks to shop-server /api/admin/* with a bearer token.
+ * Customer data is only ever inserted with textContent (never innerHTML). */
+(function () {
+  'use strict';
+
+  var TOKEN_KEY = 'domoShopAdminToken';
+  var state = { orders: [], filter: 'open' };
+  var $ = function (sel) { return document.querySelector(sel); };
+
+  function apiBase() { return String(window.DOMO_SHOP_API_BASE || '').replace(/\/$/, ''); }
+  function token() { return sessionStorage.getItem(TOKEN_KEY) || ''; }
+
+  function api(path, options) {
+    options = options || {};
+    var headers = { Authorization: 'Bearer ' + token() };
+    if (options.body) headers['Content-Type'] = 'application/json';
+    return fetch(apiBase() + path, {
+      method: options.method || 'GET',
+      headers: headers,
+      body: options.body ? JSON.stringify(options.body) : undefined,
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (json) {
+        if (res.status === 401) { signOut(); throw new Error(json.error || 'Signed out.'); }
+        if (!res.ok) throw new Error(json.error || ('Request failed (' + res.status + ')'));
+        return json;
+      });
+    });
+  }
+
+  function el(tag, attrs, children) {
+    var node = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (key) {
+      if (key === 'text') node.textContent = attrs[key];
+      else if (key === 'class') node.className = attrs[key];
+      else if (key.indexOf('on') === 0) node.addEventListener(key.slice(2), attrs[key]);
+      else node.setAttribute(key, attrs[key]);
+    });
+    (children || []).forEach(function (child) { if (child) node.appendChild(typeof child === 'string' ? document.createTextNode(child) : child); });
+    return node;
+  }
+
+  function money(cents) { return cents == null ? '—' : '$' + (cents / 100).toFixed(2); }
+  function when(iso) { var d = new Date(iso); return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+  function shortId(id) { return String(id).replace(/^res_/, '').slice(0, 8).toUpperCase(); }
+  function label(status) { return { paid: 'Paid', packed: 'Packed', shipped: 'Shipped', picked_up: 'Picked up' }[status] || status; }
+
+  // ---- sign-in ----
+  function signOut() {
+    sessionStorage.removeItem(TOKEN_KEY);
+    $('[data-app]').hidden = true;
+    $('[data-login]').hidden = false;
+    $('[data-logout]').hidden = true;
+  }
+
+  function signedIn() {
+    $('[data-login]').hidden = true;
+    $('[data-app]').hidden = false;
+    $('[data-logout]').hidden = false;
+    loadOrders();
+  }
+
+  $('[data-login-form]').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var value = event.target.token.value.trim();
+    sessionStorage.setItem(TOKEN_KEY, value);
+    $('[data-login-error]').textContent = '';
+    api('/api/admin/inventory').then(signedIn).catch(function (error) {
+      sessionStorage.removeItem(TOKEN_KEY);
+      $('[data-login-error]').textContent = error.message;
+    });
+  });
+  $('[data-logout]').addEventListener('click', signOut);
+
+  fetch(apiBase() + '/api/health').then(function (r) { return r.json(); }).then(function (h) {
+    var mode = $('[data-mode]');
+    mode.textContent = (h.automaticTax ? 'Stripe Tax on' : 'Stripe Tax OFF') + (h.admin ? '' : ' · admin not configured');
+  }).catch(function () {});
+
+  // ---- tabs ----
+  Array.prototype.forEach.call(document.querySelectorAll('[data-tab]'), function (button) {
+    button.addEventListener('click', function () {
+      document.querySelectorAll('[data-tab]').forEach(function (b) { b.classList.toggle('on', b === button); });
+      document.querySelectorAll('[data-panel]').forEach(function (p) { p.hidden = p.getAttribute('data-panel') !== button.getAttribute('data-tab'); });
+      if (button.getAttribute('data-tab') === 'stock') loadStock();
+    });
+  });
+
+  // ---- orders ----
+  function loadOrders() {
+    return api('/api/admin/orders').then(function (json) {
+      state.orders = json.orders || [];
+      renderOrders();
+    }).catch(function (error) { alert(error.message); });
+  }
+
+  function visible() {
+    return state.orders.filter(function (o) {
+      if (state.filter === 'all') return true;
+      if (state.filter === 'open') return o.fulfillmentStatus === 'paid' || o.fulfillmentStatus === 'packed';
+      return o.fulfillmentStatus === state.filter;
+    });
+  }
+
+  function setStatus(order, status, extra) {
+    var body = Object.assign({ status: status }, extra || {});
+    return api('/api/admin/orders/' + encodeURIComponent(order.id) + '/status', { method: 'POST', body: body })
+      .then(loadOrders)
+      .catch(function (error) { alert(error.message); });
+  }
+
+  function actionsFor(order) {
+    var box = el('div', { class: 'actions' });
+    var s = order.fulfillmentStatus;
+    box.appendChild(el('button', { type: 'button', class: 'ghost', text: 'Packing slip', onclick: function () { printSlips([order]); } }));
+    if (s === 'paid') box.appendChild(el('button', { type: 'button', text: 'Mark packed', onclick: function () { setStatus(order, 'packed'); } }));
+    if (s === 'packed' && order.fulfillmentType === 'ship') {
+      var input = el('input', { type: 'text', placeholder: 'USPS tracking number', 'aria-label': 'Tracking number' });
+      box.appendChild(input);
+      box.appendChild(el('button', { type: 'button', text: 'Mark shipped', onclick: function () { setStatus(order, 'shipped', { trackingNumber: input.value, carrier: 'USPS' }); } }));
+    }
+    if (s === 'packed' && order.fulfillmentType === 'pickup') {
+      box.appendChild(el('button', { type: 'button', text: 'Mark picked up', onclick: function () {
+        if (confirm('Hand to ' + (order.customerName || 'the customer') + '? Check the name on the order.')) setStatus(order, 'picked_up');
+      } }));
+    }
+    var back = { packed: 'paid', shipped: 'packed', picked_up: 'packed' }[s];
+    if (back) box.appendChild(el('button', { type: 'button', class: 'ghost', text: 'Back', onclick: function () {
+      if (confirm('Move this order back to ' + label(back) + '?')) setStatus(order, back);
+    } }));
+    return box;
+  }
+
+  function renderOrders() {
+    var body = $('[data-orders]');
+    body.textContent = '';
+    var list = visible();
+    $('[data-orders-empty]').hidden = list.length > 0;
+    list.forEach(function (order) {
+      var items = order.lines.map(function (l) { return l.qty + ' × ' + l.product.split(' — ').pop(); }).join(', ');
+      var tracking = order.trackingNumber ? el('div', { class: 'small', text: 'Tracking ' + order.trackingNumber }) : null;
+      body.appendChild(el('tr', {}, [
+        el('td', {}, [el('strong', { text: shortId(order.id) }), el('div', { class: 'small', text: order.id })]),
+        el('td', { text: when(order.date) }),
+        el('td', {}, [el('div', { text: order.customerName || '—' }), el('div', { class: 'small', text: order.email || '' })]),
+        el('td', { text: items }),
+        el('td', { text: order.fulfillmentType === 'pickup' ? 'Cafe pickup' : 'Ship' }),
+        el('td', {}, [el('div', { text: money(order.gross) }), el('div', { class: 'small', text: 'tax ' + money(order.tax) })]),
+        el('td', {}, [el('span', { class: 'pill ' + order.fulfillmentStatus, text: label(order.fulfillmentStatus) }), tracking]),
+        el('td', {}, [actionsFor(order)]),
+      ]));
+    });
+  }
+
+  $('[data-filter]').addEventListener('change', function (event) { state.filter = event.target.value; renderOrders(); });
+  $('[data-refresh]').addEventListener('click', loadOrders);
+  $('[data-print-paid]').addEventListener('click', function () {
+    var paid = state.orders.filter(function (o) { return o.fulfillmentStatus === 'paid'; });
+    if (!paid.length) return alert('No paid orders waiting.');
+    printSlips(paid);
+  });
+
+  // ---- packing slips ----
+  function addressLines(a) {
+    if (!a) return [];
+    return [a.name, a.line1, a.line2, [a.city, a.state].filter(Boolean).join(', ') + ' ' + (a.postalCode || ''), a.country === 'US' ? '' : a.country]
+      .filter(function (line) { return line && String(line).trim(); });
+  }
+
+  function slip(order) {
+    var pickup = order.fulfillmentType === 'pickup';
+    var to = pickup
+      ? [order.customerName || '(name on order)', order.phone || '', 'CAFE PICKUP — hold at counter']
+      : addressLines(order.shippingAddress);
+    var rows = order.lines.map(function (l) {
+      return el('tr', {}, [el('td', { class: 'check', text: '☐' }), el('td', { text: l.product }), el('td', { text: l.sku }), el('td', { text: String(l.qty) })]);
+    });
+    var units = order.lines.reduce(function (sum, l) { return sum + l.qty; }, 0);
+    return el('section', { class: 'slip' }, [
+      el('header', {}, [
+        el('div', {}, [el('img', { src: '/domo-cafe-logo-transparent.png', alt: 'Domo Cafe' }), el('h1', { text: 'Packing slip' })]),
+        el('div', {}, [
+          el('div', { class: 'big', text: (pickup ? 'PICKUP ' : 'SHIP ') + shortId(order.id) }),
+          el('div', { text: 'Order ' + order.id }),
+          el('div', { text: 'Paid ' + when(order.date) }),
+        ]),
+      ]),
+      el('div', { class: 'cols' }, [
+        el('div', {}, [el('h2', { text: pickup ? 'Pickup for' : 'Ship to' })].concat(to.map(function (line) { return el('div', { text: line }); }))),
+        el('div', {}, [
+          el('h2', { text: 'Contact' }), el('div', { text: order.email || '' }), el('div', { text: order.phone || '' }),
+          el('h2', { text: pickup ? 'Pickup at' : 'Ship from', style: 'margin-top:.6rem' }),
+          el('div', { text: 'Domo Cafe, 8340 La Palma Ave Ste R' }), el('div', { text: 'Buena Park, CA 90620' }),
+        ]),
+      ]),
+      el('table', {}, [
+        el('thead', {}, [el('tr', {}, [el('th', { text: '' }), el('th', { text: 'Item' }), el('th', { text: 'SKU' }), el('th', { text: 'Qty' })])]),
+        el('tbody', {}, rows),
+      ]),
+      el('p', { text: units + ' set' + (units === 1 ? '' : 's') + ' total. ' + (pickup ? 'Check the name before handing over.' : 'Service: USPS Ground Advantage.') }),
+      el('footer', { text: 'Thank you for supporting Domo Cafe! Questions: info@domokuncafe.com · Damaged item? See domokuncafe.com/shop/returns/. Domo©NHK-TYO1998-2026.' }),
+    ]);
+  }
+
+  function printSlips(orders) {
+    var box = $('[data-slips]');
+    box.textContent = '';
+    orders.forEach(function (o) { box.appendChild(slip(o)); });
+    document.body.classList.add('printing');
+    var done = function () { document.body.classList.remove('printing'); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    window.print();
+  }
+
+  // ---- stock ----
+  function loadStock() {
+    api('/api/admin/inventory').then(function (json) {
+      var body = $('[data-stock]');
+      var select = $('[data-variant-select]');
+      body.textContent = '';
+      select.textContent = '';
+      json.variants.forEach(function (v) {
+        body.appendChild(el('tr', {}, [
+          el('td', { text: v.name }), el('td', { text: v.sku }),
+          el('td', { text: String(v.cafeAvailable) }), el('td', { text: String(v.homeAvailable) }),
+          el('td', { text: String(v.cafeHeldInCheckout) }), el('td', { text: String(v.homeHeldInCheckout) }),
+        ]));
+        select.appendChild(el('option', { value: v.variantId, text: v.name }));
+      });
+      var log = $('[data-adjustments]');
+      log.textContent = '';
+      json.adjustments.forEach(function (a) {
+        log.appendChild(el('li', { text: when(new Date(a.at).toISOString()) + ' · ' + a.variantId + ' ' + a.location + ': ' + a.before + ' → ' + a.after + ' (' + a.reason + ')' }));
+      });
+    }).catch(function (error) { alert(error.message); });
+  }
+
+  $('[data-stock-form]').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var f = event.target;
+    $('[data-stock-error]').textContent = '';
+    api('/api/admin/inventory', { method: 'POST', body: {
+      variantId: f.variantId.value, location: f.location.value, count: Number(f.count.value), reason: f.reason.value,
+    } }).then(function () { f.count.value = ''; f.reason.value = ''; loadStock(); })
+      .catch(function (error) { $('[data-stock-error]').textContent = error.message; });
+  });
+
+  // ---- export ----
+  $('[data-export]').addEventListener('click', function () {
+    var since = $('[data-since]').value;
+    api('/api/admin/export/orders' + (since ? '?since=' + encodeURIComponent(since) : '')).then(function (json) {
+      var blob = new Blob([JSON.stringify(json, null, 2)], { type: 'application/json' });
+      var a = el('a', { href: URL.createObjectURL(blob), download: 'domo-merch-orders-' + new Date().toISOString().slice(0, 10) + '.json' });
+      document.body.appendChild(a); a.click(); a.remove();
+    }).catch(function (error) { alert(error.message); });
+  });
+
+  if (token()) signedIn(); else signOut();
+})();

@@ -194,6 +194,10 @@ class Inventory {
       }
       reservation.status = 'fulfilled';
       reservation.fulfilledAt = Date.now();
+      reservation.fulfillment = {
+        status: 'paid',
+        history: [{ status: 'paid', at: reservation.fulfilledAt }],
+      };
       if (sessionId) reservation.sessionId = sessionId;
       if (eventId) data.events[eventId] = Date.now();
       this.pruneEvents(data);
@@ -241,6 +245,108 @@ class Inventory {
       this.write(data);
       return { restored };
     });
+  }
+
+  /** Paid orders (fulfilled reservations), newest first. */
+  listOrders() {
+    const data = this.read();
+    return Object.values(data.reservations)
+      .filter((reservation) => reservation && reservation.status === 'fulfilled')
+      .sort((a, b) => (b.fulfilledAt || 0) - (a.fulfilledAt || 0));
+  }
+
+  /** Merge Stripe-derived order details (customer, address, amounts, fees). */
+  setOrder(reservationId, patch) {
+    return this.lock(() => {
+      const data = this.read();
+      const reservation = data.reservations[reservationId];
+      if (!reservation) return null;
+      reservation.order = Object.assign({}, reservation.order || {}, patch);
+      this.write(data);
+      return reservation;
+    });
+  }
+
+  /**
+   * Move a paid order along: paid -> packed -> shipped (ship, tracking required)
+   * or packed -> picked_up (pickup). One step back is allowed to fix mistakes.
+   */
+  setFulfillmentStatus(reservationId, { status, trackingNumber, carrier, note, by }) {
+    return this.lock(() => {
+      const data = this.read();
+      const reservation = data.reservations[reservationId];
+      if (!reservation || reservation.status !== 'fulfilled') {
+        const error = new Error('Order not found.');
+        error.status = 404;
+        throw error;
+      }
+      const current = (reservation.fulfillment && reservation.fulfillment.status) || 'paid';
+      const finalStep = reservation.location === 'cafe' ? 'picked_up' : 'shipped';
+      const forward = { paid: 'packed', packed: finalStep };
+      const back = { packed: 'paid', shipped: 'packed', picked_up: 'packed' };
+      if (status !== forward[current] && status !== back[current]) {
+        const error = new Error('Cannot move a ' + current + ' order to ' + status + '.');
+        error.status = 400;
+        throw error;
+      }
+      const tracking = String(trackingNumber || '').trim();
+      if (status === 'shipped' && !/^[A-Za-z0-9 -]{8,40}$/.test(tracking)) {
+        const error = new Error('Enter the tracking number to mark this order shipped.');
+        error.status = 400;
+        throw error;
+      }
+      const at = Date.now();
+      const fulfillment = reservation.fulfillment || { status: 'paid', history: [] };
+      fulfillment.status = status;
+      fulfillment.history = (fulfillment.history || []).concat([{ status, at, by: by || 'admin', note: note ? String(note).slice(0, 200) : undefined }]);
+      if (status === 'shipped') {
+        fulfillment.tracking = { number: tracking.replace(/\s+/g, ''), carrier: String(carrier || 'USPS').slice(0, 20), at };
+      }
+      if (status === 'packed' && current === 'shipped') delete fulfillment.tracking;
+      reservation.fulfillment = fulfillment;
+      this.write(data);
+      return reservation;
+    });
+  }
+
+  /** Set a stock count after a physical count. Logged with the reason. */
+  setStock(variantId, location, count, reason) {
+    return this.lock(() => {
+      if (!VARIANTS[variantId] || (location !== 'cafe' && location !== 'home')) {
+        const error = new Error('Unknown variant or location.');
+        error.status = 400;
+        throw error;
+      }
+      if (!Number.isInteger(count) || count < 0 || count > 10000) {
+        const error = new Error('Count must be a whole number from 0 to 10000.');
+        error.status = 400;
+        throw error;
+      }
+      const data = this.read();
+      if (!data.variants[variantId]) data.variants[variantId] = { cafe: 0, home: 0 };
+      const before = data.variants[variantId][location] || 0;
+      data.variants[variantId][location] = count;
+      data.adjustments = (data.adjustments || []).concat([{
+        at: Date.now(), variantId, location, before, after: count, reason: String(reason || '').slice(0, 200),
+      }]).slice(-500);
+      this.write(data);
+      return { variantId, location, before, after: count };
+    });
+  }
+
+  heldCounts() {
+    const counts = {};
+    for (const reservation of this.listHeld()) {
+      for (const item of reservation.items || []) {
+        counts[item.variantId] = counts[item.variantId] || { cafe: 0, home: 0 };
+        counts[item.variantId][reservation.location] += item.qty;
+      }
+    }
+    return counts;
+  }
+
+  adjustments() {
+    return this.read().adjustments || [];
   }
 
   returnItems(data, reservation, items) {

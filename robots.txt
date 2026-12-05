@@ -15,5 +15,7 @@ Disallow: /index-hours-test.html
 # Weekday promo files stay in the repo while the offer is revamped. Remove this
 # line when the homepage section is published again.
 Disallow: /domo-hour
+# Staff-only merch order admin.
+Disallow: /shop/admin
 
 Sitemap: https://domokuncafe.com/sitemap.xml

@@ -42,6 +42,9 @@ Secrets come only from the environment. Copy `.env.example` to `.env` for local 
 | `ALLOW_CHECKOUT_PREVIEW` | no | `true` enables `/shop/success/?session_id=cs_test_preview` as a sample paid order. Keep `false` in production. |
 | `CORS_ORIGINS` | no | Extra browser origins, comma-separated. `https://domokuncafe.com` and `https://www.domokuncafe.com` are already allowed. |
 | `STRIPE_ALLOW_LIVE` | no | Set `true` only when you mean to charge real cards. |
+| `ADMIN_TOKEN` | for staff admin | Bearer token for `/api/admin/*` and the `/shop/admin/` page. 24+ random characters. Unset means admin answers 503. |
+| `ROYALTY_DEFAULT_RATE` | no | Royalty on product revenue in the export. Default `0.08` (NHK DTC rate from the merch PRD). |
+| `ROYALTY_RATES` | no | JSON per variant, e.g. `{"pink-classic":0.08,"white-chef":0}`. Overrides the default. |
 
 The browser learns the API origin from `shop/config.js` (`window.DOMO_SHOP_API_BASE`). That value is public. Leave it empty when this server also serves the pages. On GitHub Pages, set it to this service’s Railway origin.
 
@@ -100,7 +103,9 @@ Events:
 
 Copy the signing secret into `STRIPE_WEBHOOK_SECRET` and redeploy. The route checks the signature and rejects anything else.
 
-Stripe Tax (so `automatic_tax` works): in test mode, turn on Stripe Tax and set the head-office origin address. If session creation fails with an origin-address error, fix that in the Dashboard or set `STRIPE_AUTOMATIC_TAX=false`.
+Stripe Tax (so `automatic_tax` works): set the head-office address (the cafe) and add a California registration. Without a registration Stripe Tax computes $0. If session creation fails with an origin-address error, fix that in the Dashboard or set `STRIPE_AUTOMATIC_TAX=false`.
+
+Tax behavior: prices and the shipping rate are tax-exclusive. Products use `txcd_99999999` (general tangible goods); shipping uses `txcd_92010001`. Shipped orders are taxed by the delivery address (Checkout shows tax after the address is entered). Pickup orders create a Stripe Customer whose shipping address is the cafe (8340 La Palma Ave Ste R, Buena Park, CA 90620), so Stripe Tax uses the cafe as the tax location and Checkout skips the shipping-address form (billing address is still collected).
 
 Wallets: enable Apple Pay, Google Pay, and Link in the Stripe Dashboard (test mode). Checkout does not pin `payment_method_types` to card, so those wallets can appear. Add the shop domain where Apple Pay asks for a domain association file.
 
@@ -115,6 +120,16 @@ Wallets: enable Apple Pay, Google Pay, and Link in the Stripe Dashboard (test mo
 | `GET` | `/api/checkout/session?session_id=` | Receipt details for the success page. |
 | `POST` | `/api/notify` | Saves an email when that variant’s total is 0. |
 | `POST` | `/api/webhook` | Stripe events. Raw body, signed. |
+| `GET` | `/api/admin/orders` | Staff. Paid orders with customer, address, totals, fulfillment status. |
+| `GET` | `/api/admin/orders/:id` | Staff. One order (`?refresh=1` re-reads fee/net from Stripe). |
+| `POST` | `/api/admin/orders/:id/status` | Staff. `{status}`: paid → packed → shipped (`trackingNumber` required) or picked_up (pickup orders). One step back allowed. |
+| `GET` | `/api/admin/inventory` | Staff. Cafe vs home stock, units held in open checkouts, count log. |
+| `POST` | `/api/admin/inventory` | Staff. `{variantId, location: cafe|home, count, reason}` sets a counted level. |
+| `GET` | `/api/admin/export/orders?since=` | Staff. Dashboard export (cents): gross, productRevenue, shipping, tax, stripeFee, net (balance transaction), refunded, per-line royalty, fulfillment status. |
+
+Staff routes need `Authorization: Bearer $ADMIN_TOKEN`. The staff page is `/shop/admin/` on the pages origin (noindex, disallowed in robots.txt); it keeps the token in sessionStorage and prints packing slips (one per page) from the browser.
+
+`scripts/sync-orders-to-sps.js` reads the export and, only with `--send`, POSTs it to `$SPS_API_URL/api/domo/merch-orders` (default `http://127.0.0.1:4000`). Without `--send` it is a dry run.
 
 Notify-me addresses are only in the notify file. Nothing sends mail yet. Read the file on the volume when you are ready to write those people.
 
