@@ -144,7 +144,7 @@
         el('td', {}, [el('div', { text: order.customerName || '—' }), el('div', { class: 'small', text: order.email || '' })]),
         el('td', { text: items }),
         el('td', { text: order.fulfillmentType === 'pickup' ? 'Cafe pickup' : 'Ship' }),
-        el('td', {}, [el('div', { text: money(order.gross) }), el('div', { class: 'small', text: 'tax ' + money(order.tax) })]),
+        el('td', {}, [el('div', { text: money(order.gross) }), el('div', { class: 'small', text: 'tax ' + money(order.tax) }), order.refunded ? el('div', { class: 'small', text: 'REFUNDED ' + money(order.refunded) }) : null, order.livemode ? null : el('div', { class: 'small', text: 'test mode' })]),
         el('td', {}, [el('span', { class: 'pill ' + order.fulfillmentStatus, text: label(order.fulfillmentStatus) }), tracking]),
         el('td', {}, [actionsFor(order)]),
       ]));
