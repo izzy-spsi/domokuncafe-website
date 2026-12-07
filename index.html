@@ -617,7 +617,7 @@
     html.gc-off [data-giftcard] { display: none !important; }
     .gc-banner { background: linear-gradient(90deg, #FFF6EE 0%, #FFF1D6 55%, #FFF6EE 100%); border-bottom: 3px solid var(--gold); color: var(--ink); }
     .gc-banner__inner { align-items: flex-start; display: flex; gap: 1rem 1.3rem; padding: 1rem 0; }
-    .gc-banner__logo { flex: 0 0 auto; height: 4.6rem; width: auto; }
+    .gc-banner__logo { align-self: flex-start; background: transparent; display: block; flex: 0 0 auto; height: auto; max-height: 5.5rem; object-fit: contain; width: auto; }
     .gc-banner__copy { display: grid; flex: 1; gap: .2rem; min-width: 0; }
     .gc-banner__copy p { font-family: "Outfit", var(--body); font-size: .92rem; font-weight: 600; line-height: 1.4; margin: 0; }
     .gc-banner__copy .gc-banner__kicker { color: var(--red); font-family: "Outfit", var(--body); font-size: .72rem; font-weight: 600; letter-spacing: .14em; margin: 0; text-transform: uppercase; }
@@ -631,7 +631,7 @@
     .gc-banner__link:hover, .gc-banner__link:focus-visible { background: var(--red-dark); }
     @media (max-width: 700px) {
       .gc-banner__inner { align-items: stretch; flex-direction: column; }
-      .gc-banner__logo { height: 3.6rem; }
+      .gc-banner__logo { max-height: 4.75rem; }
       .gc-banner__details, .gc-banner__link { width: 100%; }
       .gc-banner__fine { font-size: .9rem; }
     }
@@ -719,7 +719,7 @@
     <div id="season-slot"></div>
     <section class="gc-banner" data-giftcard role="region" aria-label="Holiday e-gift card">
       <div class="container gc-banner__inner">
-        <img class="gc-banner__logo" src="/domo-cafe-logo-transparent.png" alt="Domo Cafe">
+        <img class="gc-banner__logo" src="domo-cafe-logo-transparent.png" alt="Domo Cafe">
         <div class="gc-banner__copy">
           <p class="gc-banner__kicker">Holiday gift</p>
           <p class="gc-banner__title"><span class="gc-banner__digits">$100</span> gift card, <span class="gc-banner__digits">$20</span> bonus</p>
