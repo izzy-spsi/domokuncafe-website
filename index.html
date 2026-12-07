@@ -632,6 +632,28 @@
     html.hh-past-2026-12-25 [data-holiday="2026-12-25"],
     html.hh-past-2026-12-31 [data-holiday="2026-12-31"],
     html.hh-past-2027-01-01 [data-holiday="2027-01-01"] { display: none !important; }
+    /* Holiday e-gift card. Visible Dec 7 through Dec 31, 2026 Pacific. Preview: ?giftcard=1 or ?giftcardDate=2026-12-15. Hide: ?giftcard=0. */
+    html.gc-off [data-giftcard] { display: none !important; }
+    .gc-banner { background: linear-gradient(90deg, #FFF6EE 0%, #FFF1D6 55%, #FFF6EE 100%); border-bottom: 3px solid var(--gold); color: var(--ink); }
+    .gc-banner__inner { align-items: flex-start; display: flex; gap: 1rem 1.3rem; padding: 1rem 0; }
+    .gc-banner__logo { align-self: flex-start; background: transparent; display: block; flex: 0 0 auto; height: auto; max-height: 5.5rem; object-fit: contain; width: auto; }
+    .gc-banner__copy { display: grid; flex: 1; gap: .2rem; min-width: 0; }
+    .gc-banner__copy p { font-family: "Outfit", var(--body); font-size: .92rem; font-weight: 600; line-height: 1.4; margin: 0; }
+    .gc-banner__copy .gc-banner__kicker { color: var(--red); font-family: "Outfit", var(--body); font-size: .72rem; font-weight: 600; letter-spacing: .14em; margin: 0; text-transform: uppercase; }
+    .gc-banner__copy .gc-banner__title { color: var(--red); font-family: "DomoDisplay", var(--display); font-size: clamp(1.5rem, 3vw, 1.95rem); font-weight: 400; letter-spacing: -.02em; line-height: 1.05; margin: 0; }
+    .gc-banner__digits { font-family: "DomoNumerals", "Outfit", var(--body); font-weight: 600; }
+    .gc-banner__actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .35rem; }
+    .gc-banner__details { background: transparent; border: 2px solid var(--red); border-radius: 999px; color: var(--red); cursor: pointer; font-family: "Outfit", var(--body); font-size: .78rem; font-weight: 600; letter-spacing: .04em; min-height: 2.6rem; padding: .45rem 1rem; }
+    .gc-banner__details:hover, .gc-banner__details:focus-visible { background: var(--red); color: #fff; }
+    .gc-banner__fine { background: rgba(255,255,255,.72); border-radius: .8rem; font-family: "Outfit", var(--body); font-size: .84rem; font-weight: 600; line-height: 1.5; margin: .45rem 0 0; padding: .75rem .85rem; }
+    .gc-banner__link { align-self: flex-start; background: var(--red); border-radius: 999px; color: #fff; flex-shrink: 0; font-family: "Outfit", var(--body); font-size: .78rem; font-weight: 600; letter-spacing: .04em; padding: .75rem 1.1rem; text-align: center; text-decoration: none; }
+    .gc-banner__link:hover, .gc-banner__link:focus-visible { background: var(--red-dark); }
+    @media (max-width: 700px) {
+      .gc-banner__inner { align-items: stretch; flex-direction: column; }
+      .gc-banner__logo { max-height: 4.75rem; }
+      .gc-banner__details, .gc-banner__link { width: 100%; }
+      .gc-banner__fine { font-size: .9rem; }
+    }
   </style>
   <script>
     /* Spooky Dinner with Domo — auto-hides after Oct 31, 2026 (America/Los_Angeles). */
@@ -680,6 +702,25 @@
   <link rel="stylesheet" href="/assets/reserve-highlight.css">
   <script src="/assets/reserve-highlight.js"></script>
 <!-- Meta Pixel Code --><script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js'); fbq('init', '29927113976873719'); fbq('track', 'PageView');</script><noscript><img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=29927113976873719&ev=PageView&noscript=1"/></noscript><!-- End Meta Pixel Code -->
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600&display=swap" rel="stylesheet">
+  <script>
+    /* Holiday e-gift card banner: Dec 7 through Dec 31, 2026 Pacific. ?giftcard=1 shows it, ?giftcard=0 hides it, ?giftcardDate=YYYY-MM-DD pretends today is that Pacific date. */
+    (function () {
+      var params = new URLSearchParams(location.search);
+      var force = params.get('giftcard');
+      var override = params.get('giftcardDate');
+      var parts = {};
+      try {
+        new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).forEach(function (p) { parts[p.type] = p.value; });
+      } catch (e) {
+        var d = new Date(Date.now() - 8 * 3600e3);
+        parts = { year: String(d.getUTCFullYear()), month: ('0' + (d.getUTCMonth() + 1)).slice(-2), day: ('0' + d.getUTCDate()).slice(-2) };
+      }
+      var today = /^\d{4}-\d{2}-\d{2}$/.test(override || '') ? override : parts.year + '-' + parts.month + '-' + parts.day;
+      var on = force === '1' || (force !== '0' && today >= '2026-12-07' && today <= '2026-12-31');
+      if (!on) document.documentElement.classList.add('gc-off');
+    })();
+  </script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -723,6 +764,34 @@
       </div>
     </div>
     <div id="season-slot"></div>
+    <section class="gc-banner" data-giftcard role="region" aria-label="Holiday e-gift card">
+      <div class="container gc-banner__inner">
+        <img class="gc-banner__logo" src="domo-cafe-logo-transparent.png" alt="Domo Cafe">
+        <div class="gc-banner__copy">
+          <p class="gc-banner__kicker">Holiday gift</p>
+          <p class="gc-banner__title"><span class="gc-banner__digits">$100</span> gift card, <span class="gc-banner__digits">$20</span> bonus</p>
+          <p class="gc-banner__when">Buy in-store or online <span class="gc-banner__digits">December 7 to 31, 2026</span>. Gift cards never expire.</p>
+          <div class="gc-banner__actions">
+            <button class="gc-banner__details" type="button" data-gc-details aria-expanded="false" aria-controls="gc-fineprint">Details</button>
+          </div>
+          <p id="gc-fineprint" class="gc-banner__fine" hidden>Buy a $100 Domo Cafe gift card, in-store or online, from December 7 to 31, 2026, and get a $20 bonus voucher. Bonus vouchers are valid January 1 to February 12, 2027. One bonus voucher per transaction. Limit one voucher per check, must be used in full on a single check, no cash value, no change given, cannot be combined with other offers. Gift cards never expire. Bonus vouchers are promotional and expire as stated.</p>
+        </div>
+        <a class="gc-banner__link" href="https://order.toasttab.com/egiftcards/domo-cafe-8340-la-palma-avenue" target="_blank" rel="noopener">Buy e-gift cards</a>
+      </div>
+    </section>
+    <script>
+      (function () {
+        var btn = document.querySelector('[data-gc-details]');
+        var panel = document.getElementById('gc-fineprint');
+        if (!btn || !panel) return;
+        btn.addEventListener('click', function () {
+          var open = btn.getAttribute('aria-expanded') === 'true';
+          btn.setAttribute('aria-expanded', open ? 'false' : 'true');
+          panel.hidden = open;
+          btn.textContent = open ? 'Details' : 'Hide details';
+        });
+      })();
+    </script>
     <section class="hero" id="top" aria-label="Welcome to Domo Cafe">
       <div class="hero__slides" aria-hidden="true">
         <div class="hero__slide hero__slide--h15den-entrance is-active"><img src="assets/sydney/hero/hero-h15den-entrance.jpg" alt="Domo Cafe Buena Park entrance doors painted with Domo's face"></div>
