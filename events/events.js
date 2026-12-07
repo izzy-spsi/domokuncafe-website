@@ -390,7 +390,7 @@
         var dayEvents = monthEvents.filter(function (ev) { return occursOn(ev, date); });
         cells += '<li class="cal-day' + (date === today ? ' cal-day--today' : '') + (dayEvents.length ? ' cal-day--has' : '') + '"><span class="cal-num">' + day + '</span>' +
           dayEvents.map(function (ev) {
-            return '<a class="cal-chip" tabindex="-1" href="#' + ev.id + '"><span class="cal-chip__time">' + esc(ev.startTime ? formatTime({ startTime: ev.startTime }) : 'All day') + '</span> ' + esc(ev.title) + '</a>';
+            return '<a class="cal-chip" tabindex="-1" href="#' + ev.id + '"><span class="cal-chip__time">' + esc(ev.startTime ? formatTime({ startTime: ev.startTime, endTime: ev.repeat ? '' : ev.endTime }) : 'All day') + '</span> ' + esc(ev.title) + '</a>';
           }).join('') + '</li>';
       }
       gridEl.innerHTML = cells;
@@ -414,10 +414,10 @@
               : ev.repeat
               ? '<span>' + esc(shortWhen(ev)) + '</span><strong>' + MONTHS[p2[1] - 1].slice(0, 3) + '</strong><span>' + p2[2] + '–' + p3[2] + '</span>'
               : '<span>' + DAYS[weekday(ev.date)].slice(0, 3) + '</span><strong>' + p2[2] + '</strong><span>' + MONTHS[p2[1] - 1].slice(0, 3) + '</span>';
-            return '<article class="ev-card" id="' + esc(ev.id) + '">' +
+            return '<article class="ev-card' + (ev.image ? ' ev-card--art' : '') + '" id="' + esc(ev.id) + '">' +
               '<div class="ev-card__date' + (ev.repeat && !ev.repeat.until ? ' ev-card__date--ongoing' : '') + '" aria-hidden="true">' + badge + '</div>' +
               '<div class="ev-card__body">' +
-                (ev.image ? '<img class="ev-card__art" src="' + esc(ev.image) + '" alt="">' : '') +
+                (ev.image ? '<img class="ev-card__art" src="' + esc(ev.image) + '" alt="' + esc(ev.imageAlt || ev.title) + '">' : '') +
                 (ev.series ? '<p class="ev-card__series">' + esc(ev.series) + '</p>' : '') +
                 '<h3>' + esc(ev.title) + '</h3>' +
                 '<p class="ev-card__when"><time datetime="' + esc(ev.date + (ev.startTime ? 'T' + ev.startTime : '')) + '">' + esc(whenLabel(ev)) + ' · ' + esc(formatTime(ev)) + '</time></p>' +
