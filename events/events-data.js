@@ -31,12 +31,10 @@
  */
 
 /*
- * TICKET URL PLACEHOLDER for Domo's Birthday Party.
- * The Toast "dine-with-domo" link is the Spooky Dinner on Oct 31, a different event.
- * Do not point this at that URL. Paste the real ticket URL here when it exists.
- * Leave "" until then. The homepage banner and this event both read this one constant.
+ * Domo's Birthday Party ticket URL. The homepage banner and the Dec 22 event both read this.
+ * This is the Toast event Izzy provided. It is not the Spooky Dinner "dine-with-domo" link.
  */
-window.DOMO_BIRTHDAY_TICKET_URL = "";
+window.DOMO_BIRTHDAY_TICKET_URL = "https://toast.app/r/domo-cafe-8340-la-palma-avenue/events/domo-after-dark-domo-s-birthday-bash";
 
 window.DOMO_EVENTS = {
 
