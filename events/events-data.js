@@ -29,6 +29,15 @@
  * Only add real, confirmed events. Copy can talk about Domo but must never quote him
  * saying anything except "Domo". Keep it cute-spooky and family-appropriate.
  */
+
+/*
+ * TICKET URL PLACEHOLDER for Domo's Birthday Party.
+ * The Toast "dine-with-domo" link is the Spooky Dinner on Oct 31, a different event.
+ * Do not point this at that URL. Paste the real ticket URL here when it exists.
+ * Leave "" until then. The homepage banner and this event both read this one constant.
+ */
+window.DOMO_BIRTHDAY_TICKET_URL = "";
+
 window.DOMO_EVENTS = {
 
   // Friendly message for a month that has no events posted yet.
@@ -68,13 +77,17 @@ window.DOMO_EVENTS = {
       image: ""
     },
     {
-      // Tuesday, December 22, 2026. All day — no start time and no price.
+      // Tuesday, December 22, 2026, 7:00 to 9:00 PM Pacific. No prices.
       date: "2026-12-22",
-      startTime: "",
-      endTime: "",
-      title: "Domo's Birthday",
-      description: "Domo's birthday at Domo Cafe.",
-      image: ""
+      startTime: "19:00",
+      endTime: "21:00",
+      title: "Domo's Birthday Party",
+      series: "Domo After Dark",
+      description: "Domo After Dark presents Domo's first birthday party at Domo Cafe. It is an exclusive after-hours celebration, and ticketed guests only. Each ticket includes one entrée of your choice, one drink of your choice, exclusive Domo birthday merchandise, birthday-themed photo opportunities, festive activities and birthday surprises, and after-hours access for ticketed guests.",
+      link: window.DOMO_BIRTHDAY_TICKET_URL,
+      linkLabel: "Get tickets",
+      image: "/assets/events/domos-birthday-party.webp",
+      imageAlt: "Domo's Birthday Party flyer"
     },
 
     // {
