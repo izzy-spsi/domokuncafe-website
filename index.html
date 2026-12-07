@@ -605,7 +605,7 @@
     html.bday-earlybird-ended [data-bday-early] { display: none !important; }
     .bday-banner { background: #FFF7F4; border-bottom: 3px solid var(--red); color: var(--ink); }
     .bday-banner__inner { align-items: center; display: flex; gap: 1rem 1.3rem; padding: .95rem 0; }
-    .bday-banner__art { border-radius: .7rem; flex: 0 0 auto; height: 8.6rem; object-fit: contain; width: auto; }
+    .bday-banner__art { align-self: flex-start; border-radius: .7rem; display: block; flex: 0 0 auto; height: auto; max-height: 8.6rem; object-fit: contain; width: auto; }
     .bday-banner__copy { display: grid; flex: 1; gap: .15rem; min-width: 0; }
     .bday-banner__when, .bday-banner__copy p { font-family: "Outfit", var(--body); font-size: .92rem; font-weight: 600; line-height: 1.4; margin: 0; }
     .bday-banner__copy .bday-banner__kicker { color: var(--red); font-family: "Outfit", var(--body); font-size: .72rem; font-weight: 600; letter-spacing: .14em; margin: 0; text-transform: uppercase; }
@@ -616,7 +616,7 @@
     .bday-banner__soon { color: var(--brown); font-family: "Outfit", var(--body); font-size: .78rem; font-weight: 600; margin: 0; }
     @media (max-width: 700px) {
       .bday-banner__inner { align-items: flex-start; flex-direction: column; }
-      .bday-banner__art { height: 10.5rem; }
+      .bday-banner__art { max-height: 11rem; }
       .bday-banner__link { width: 100%; }
     }
     /* 2026 holiday hours. Each line hides the Pacific day after its date; the block hides after Jan 1, 2027. */
