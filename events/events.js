@@ -390,7 +390,7 @@
         var dayEvents = monthEvents.filter(function (ev) { return occursOn(ev, date); });
         cells += '<li class="cal-day' + (date === today ? ' cal-day--today' : '') + (dayEvents.length ? ' cal-day--has' : '') + '"><span class="cal-num">' + day + '</span>' +
           dayEvents.map(function (ev) {
-            return '<a class="cal-chip" tabindex="-1" href="#' + ev.id + '"><span class="cal-chip__time">' + esc(ev.startTime ? formatTime({ startTime: ev.startTime }) : 'All day') + '</span> ' + esc(ev.title) + '</a>';
+            return '<a class="cal-chip" tabindex="-1" href="#' + ev.id + '"><span class="cal-chip__time">' + esc(ev.startTime ? formatTime({ startTime: ev.startTime, endTime: ev.repeat ? '' : ev.endTime }) : 'All day') + '</span> ' + esc(ev.title) + '</a>';
           }).join('') + '</li>';
       }
       gridEl.innerHTML = cells;
