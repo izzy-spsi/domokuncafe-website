@@ -1,10 +1,11 @@
-/* Staff merch admin. Talks to shop-server /api/admin/* with a bearer token.
- * Customer data is only ever inserted with textContent (never innerHTML). */
+/* Staff merch admin. Talks to shop-server /api/admin/* with a session token
+ * (or the break-glass admin token). Customer and staff fields are only ever
+ * inserted with textContent (never innerHTML). */
 (function () {
   'use strict';
 
   var TOKEN_KEY = 'domoShopAdminToken';
-  var state = { orders: [], filter: 'open' };
+  var state = { orders: [], filter: 'open', me: null, users: [] };
   var $ = function (sel) { return document.querySelector(sel); };
 
   function apiBase() { return String(window.DOMO_SHOP_API_BASE || '').replace(/\/$/, ''); }
@@ -46,25 +47,101 @@
 
   // ---- sign-in ----
   function signOut() {
+    var existing = token();
     sessionStorage.removeItem(TOKEN_KEY);
+    state.me = null;
+    if (existing) {
+      fetch(apiBase() + '/api/admin/logout', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + existing },
+      }).catch(function () {});
+    }
     $('[data-app]').hidden = true;
     $('[data-login]').hidden = false;
     $('[data-logout]').hidden = true;
+    $('[data-who]').hidden = true;
+  }
+
+  function applyMe(me) {
+    state.me = me;
+    var who = $('[data-who]');
+    who.hidden = false;
+    who.textContent = me.bootstrap ? 'Admin token' : (me.name + ' · ' + (me.role === 'admin' ? 'Admin' : 'Staff'));
+    $('[data-tab="users"]').hidden = me.role !== 'admin';
+    $('[data-account-bootstrap]').hidden = !me.bootstrap;
+    $('[data-password-form]').hidden = !!me.bootstrap;
+    if (me.role !== 'admin' && !$('[data-panel="users"]').hidden) showTab('orders');
   }
 
   function signedIn() {
-    $('[data-login]').hidden = true;
-    $('[data-app]').hidden = false;
-    $('[data-logout]').hidden = false;
-    loadOrders();
+    return api('/api/admin/me').then(function (me) {
+      applyMe(me);
+      $('[data-login]').hidden = true;
+      $('[data-app]').hidden = false;
+      $('[data-logout]').hidden = false;
+      return loadOrders();
+    });
+  }
+
+  document.addEventListener('click', function (event) {
+    var button = event.target.closest ? event.target.closest('[data-toggle-secret]') : null;
+    if (!button) return;
+    var input = button.parentNode.querySelector('input');
+    if (!input) return;
+    var show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    button.textContent = show ? 'Hide' : 'Show';
+    button.setAttribute('aria-pressed', show ? 'true' : 'false');
+  });
+
+  function resetSecret(input) {
+    if (!input) return;
+    input.type = 'password';
+    var button = input.parentNode.querySelector('[data-toggle-secret]');
+    if (button) {
+      button.textContent = 'Show';
+      button.setAttribute('aria-pressed', 'false');
+    }
   }
 
   $('[data-login-form]').addEventListener('submit', function (event) {
     event.preventDefault();
-    var value = event.target.token.value.trim();
-    sessionStorage.setItem(TOKEN_KEY, value);
+    var form = event.target;
+    var button = form.querySelector('button[type="submit"]');
     $('[data-login-error]').textContent = '';
-    api('/api/admin/inventory').then(signedIn).catch(function (error) {
+    button.disabled = true;
+    fetch(apiBase() + '/api/admin/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: form.email.value.trim(), password: form.password.value }),
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (json) {
+        if (!res.ok || !json.token) throw new Error(json.error || 'Sign-in failed.');
+        sessionStorage.setItem(TOKEN_KEY, json.token);
+        form.password.value = '';
+        resetSecret(form.password);
+        return signedIn();
+      });
+    }).catch(function (error) {
+      sessionStorage.removeItem(TOKEN_KEY);
+      $('[data-login-error]').textContent = error.message;
+    }).then(function () { button.disabled = false; });
+  });
+
+  $('[data-show-token]').addEventListener('click', function () {
+    var form = $('[data-token-form]');
+    form.hidden = !form.hidden;
+  });
+
+  $('[data-token-form]').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var form = event.target;
+    sessionStorage.setItem(TOKEN_KEY, form.token.value.trim());
+    $('[data-login-error]').textContent = '';
+    signedIn().then(function () {
+      form.token.value = '';
+      resetSecret(form.token);
+    }).catch(function (error) {
       sessionStorage.removeItem(TOKEN_KEY);
       $('[data-login-error]').textContent = error.message;
     });
@@ -77,11 +154,20 @@
   }).catch(function () {});
 
   // ---- tabs ----
+  function showTab(name) {
+    document.querySelectorAll('[data-tab]').forEach(function (b) {
+      b.classList.toggle('on', b.getAttribute('data-tab') === name);
+    });
+    document.querySelectorAll('[data-panel]').forEach(function (p) {
+      p.hidden = p.getAttribute('data-panel') !== name;
+    });
+    if (name === 'stock') loadStock();
+    if (name === 'users') loadUsers();
+  }
+
   Array.prototype.forEach.call(document.querySelectorAll('[data-tab]'), function (button) {
     button.addEventListener('click', function () {
-      document.querySelectorAll('[data-tab]').forEach(function (b) { b.classList.toggle('on', b === button); });
-      document.querySelectorAll('[data-panel]').forEach(function (p) { p.hidden = p.getAttribute('data-panel') !== button.getAttribute('data-tab'); });
-      if (button.getAttribute('data-tab') === 'stock') loadStock();
+      showTab(button.getAttribute('data-tab'));
     });
   });
 
@@ -254,5 +340,130 @@
     }).catch(function (error) { alert(error.message); });
   });
 
-  if (token()) signedIn(); else signOut();
+  // ---- users (admins) and own password ----
+  function resetUserForm() {
+    var form = $('[data-user-form]');
+    form.reset();
+    form.id.value = '';
+    form.active.checked = true;
+    form.password.required = true;
+    form.password.minLength = 10;
+    resetSecret(form.password);
+    $('[data-user-form-title]').textContent = 'Add a user';
+    $('[data-password-label]').textContent = 'Password';
+    $('[data-password-hint]').textContent = 'At least 10 characters. Use Show so you can read it to them.';
+    $('[data-user-save]').textContent = 'Add user';
+    $('[data-user-cancel]').hidden = true;
+    $('[data-user-delete]').hidden = true;
+    $('[data-user-error]').textContent = '';
+  }
+
+  function loadUsers() {
+    if (!state.me || state.me.role !== 'admin') return;
+    api('/api/admin/users').then(function (json) {
+      state.users = json.users || [];
+      renderUsers();
+    }).catch(function (error) { $('[data-user-error]').textContent = error.message; });
+  }
+
+  function renderUsers() {
+    var body = $('[data-users]');
+    body.textContent = '';
+    $('[data-users-empty]').hidden = state.users.length > 0;
+    state.users.forEach(function (user) {
+      body.appendChild(el('tr', {}, [
+        el('td', { 'data-label': 'Name', text: user.name }),
+        el('td', { 'data-label': 'Email', text: user.email }),
+        el('td', { 'data-label': 'Role', text: user.role === 'admin' ? 'Admin' : 'Staff' }),
+        el('td', { 'data-label': 'Status' }, [el('span', { class: user.active ? 'pill' : 'pill off', text: user.active ? 'Active' : 'Off' })]),
+        el('td', {}, [el('button', { type: 'button', class: 'ghost', text: 'Edit', onclick: function () { editUser(user); } })]),
+      ]));
+    });
+  }
+
+  function editUser(user) {
+    var form = $('[data-user-form]');
+    form.id.value = user.id;
+    form.name.value = user.name;
+    form.email.value = user.email;
+    form.role.value = user.role;
+    form.active.checked = !!user.active;
+    form.password.value = '';
+    form.password.required = false;
+    form.password.removeAttribute('minlength');
+    resetSecret(form.password);
+    $('[data-user-form-title]').textContent = 'Edit user';
+    $('[data-password-label]').textContent = 'New password';
+    $('[data-password-hint]').textContent = 'Leave blank to keep the current password. A new password signs them out of other browsers.';
+    $('[data-user-save]').textContent = 'Save';
+    $('[data-user-cancel]').hidden = false;
+    $('[data-user-delete]').hidden = false;
+    $('[data-user-error]').textContent = '';
+    form.scrollIntoView({ block: 'nearest' });
+  }
+
+  $('[data-user-cancel]').addEventListener('click', resetUserForm);
+
+  $('[data-user-delete]').addEventListener('click', function () {
+    var form = $('[data-user-form]');
+    var id = form.id.value;
+    if (!id) return;
+    if (!confirm('Delete ' + form.name.value + '? They will be signed out.')) return;
+    api('/api/admin/users/' + encodeURIComponent(id), { method: 'DELETE' }).then(function () {
+      resetUserForm();
+      loadUsers();
+    }).catch(function (error) { $('[data-user-error]').textContent = error.message; });
+  });
+
+  $('[data-user-form]').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var form = event.target;
+    var id = form.id.value;
+    var body = {
+      name: form.name.value,
+      email: form.email.value.trim(),
+      role: form.role.value,
+      active: form.active.checked,
+    };
+    if (form.password.value) body.password = form.password.value;
+    else if (!id) {
+      $('[data-user-error]').textContent = 'Enter a password of at least 10 characters.';
+      return;
+    }
+    $('[data-user-error]').textContent = '';
+    var path = id ? '/api/admin/users/' + encodeURIComponent(id) : '/api/admin/users';
+    api(path, { method: id ? 'PATCH' : 'POST', body: body }).then(function () {
+      resetUserForm();
+      loadUsers();
+    }).catch(function (error) { $('[data-user-error]').textContent = error.message; });
+  });
+
+  $('[data-password-form]').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var form = event.target;
+    var error = $('[data-password-error]');
+    var ok = $('[data-password-ok]');
+    error.textContent = '';
+    ok.textContent = '';
+    if (form.newPassword.value !== form.confirmPassword.value) {
+      error.textContent = 'New password and confirmation do not match.';
+      return;
+    }
+    api('/api/admin/me/password', { method: 'POST', body: {
+      currentPassword: form.currentPassword.value,
+      newPassword: form.newPassword.value,
+    } }).then(function () {
+      form.reset();
+      resetSecret(form.currentPassword);
+      resetSecret(form.newPassword);
+      resetSecret(form.confirmPassword);
+      ok.textContent = 'Password updated.';
+    }).catch(function (err) { error.textContent = err.message; });
+  });
+
+  if (token()) {
+    signedIn().catch(function (error) {
+      $('[data-login-error]').textContent = error.message;
+    });
+  } else signOut();
 })();

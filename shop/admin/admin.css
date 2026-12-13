@@ -1,18 +1,30 @@
 /* Staff-only merch admin. Plain, dense, printable. */
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: #2b1a10; background: #fbf6ef; }
 .screen { max-width: 1200px; margin: 0 auto; padding: 0 1rem 3rem; }
 .bar { display: flex; gap: 1rem; align-items: center; padding: .9rem 0; border-bottom: 3px solid #CC2222; }
 .mode { font-size: .75rem; font-weight: 700; padding: .15rem .5rem; border-radius: 999px; background: #ffe2a8; }
 .mode.live { background: #CC2222; color: #fff; }
-.link { margin-left: auto; background: none; border: 0; color: #CC2222; cursor: pointer; font-weight: 600; }
+.link { margin-left: .75rem; background: none; border: 0; color: #CC2222; cursor: pointer; font-weight: 600; }
+.who { margin-left: auto; color: #6d5442; font-size: .88rem; }
 .card { background: #fff; border-radius: 10px; padding: 1rem 1.2rem; margin: 1rem 0; box-shadow: 0 4px 14px rgba(74, 37, 13, .08); }
 .card form, form.card { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 form.card h2 { flex-basis: 100%; margin: 0 0 .3rem; font-size: 1rem; }
+form[data-login-form], form[data-token-form], form[data-password-form] { display: flex; flex-direction: column; align-items: stretch; gap: .7rem; max-width: 26rem; }
 input, select, button { font: inherit; padding: .45rem .6rem; border: 1px solid #cdb9a5; border-radius: 6px; background: #fff; }
 button { cursor: pointer; background: #2b1a10; color: #fff; border-color: #2b1a10; }
 button.ghost { background: #fff; color: #2b1a10; }
+button.text { background: none; border: 0; color: #CC2222; padding: 0; font-weight: 600; }
+button.danger { color: #b00020; }
 button:disabled { opacity: .5; cursor: default; }
+.field { display: flex; flex-direction: column; gap: .3rem; font-size: .85rem; font-weight: 600; }
+.field.grow { flex: 1 1 100%; }
+.secret { display: flex; align-items: stretch; min-width: 0; }
+.secret input { flex: 1; min-width: 0; border-radius: 6px 0 0 6px; font-weight: 400; }
+.secret button { border-radius: 0 6px 6px 0; background: #fff; color: #2b1a10; white-space: nowrap; }
+.check { display: flex; gap: .4rem; align-items: center; font-weight: 600; }
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .error { color: #b00020; min-height: 1.2em; flex-basis: 100%; margin: .2rem 0 0; }
 .hint { color: #6d5442; font-size: .88rem; }
 .tabs { display: flex; gap: .3rem; margin: 1rem 0; }
@@ -26,6 +38,7 @@ th { background: #f4e9dc; font-size: .78rem; text-transform: uppercase; letter-s
 .pill.paid { background: #ffe2a8; }
 .pill.packed { background: #cfe3ff; }
 .pill.shipped, .pill.picked_up { background: #cdeccd; }
+.pill.off { background: #f3d0d0; }
 .actions { display: flex; flex-wrap: wrap; gap: .3rem; }
 .actions input { width: 14rem; }
 .small { font-size: .8rem; color: #6d5442; }
@@ -45,6 +58,32 @@ th { background: #f4e9dc; font-size: .78rem; text-transform: uppercase; letter-s
 .slip th { background: #eee; }
 .slip .check { width: 2.2rem; }
 .slip footer { margin-top: 1.4rem; font-size: 11px; border-top: 1px solid #999; padding-top: .5rem; }
+
+@media (max-width: 720px) {
+  .bar { flex-wrap: wrap; align-items: center; }
+  .who { margin-left: 0; flex: 1 1 auto; }
+  .bar .link { margin-left: auto; }
+  .tabs { flex-wrap: wrap; }
+  table.people thead { display: none; }
+  table.people tr { display: grid; grid-template-columns: 1fr auto; column-gap: .75rem; padding: .7rem .15rem; }
+  table.people td { border: 0; padding: .12rem 0; }
+  table.people td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: .68rem;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: #6d5442;
+  }
+  table.people td:last-child { grid-column: 2; grid-row: 1 / span 4; align-self: center; }
+  .card form, form.card { flex-direction: column; align-items: stretch; }
+  .card form input, .card form select, form.card input, form.card select { width: 100%; }
+  .card form .secret input, form.card .secret input { width: auto; flex: 1; }
+  .card form .check input, form.card .check input { width: auto; }
+  .secret button, .check { width: auto; }
+  .actions input { width: 100%; }
+}
 
 @media print {
   body { background: #fff; }

@@ -11,7 +11,8 @@
  *                           On shop.domokuncafe.com set https://shop.domokuncafe.com
  *   SHOP_HOST               hostname whose / opens the shop (default shop.domokuncafe.com)
  *   CAFE_SITE_URL           main-site origin for cafe nav on that host (default https://domokuncafe.com)
- *   ADMIN_TOKEN             bearer token for /api/admin/* (orders, packing slips, export)
+ *   ADMIN_TOKEN             break-glass bearer for /api/admin/* (still works alongside staff accounts)
+ *   STAFF_PATH              optional staff file. Default: staff.json beside INVENTORY_PATH
  *   SERVE_STATIC            true when this process also serves the pages (the shop subdomain)
  */
 
@@ -21,7 +22,8 @@ const express = require('express');
 const { Inventory } = require('./inventory');
 const { NotifyList } = require('./notify');
 const { snapshotFromSession, financialsFromPaymentIntent, exportRow } = require('./orders');
-const { createAdminRouter } = require('./admin');
+const { createAdminRouter, adminReady } = require('./admin');
+const { StaffDirectory } = require('./staff');
 const {
   PRICE_CENTS,
   VARIANTS,
@@ -197,6 +199,16 @@ function originAllowed(origin, publicSiteUrl, shopOrigin) {
   return extra.includes(origin);
 }
 
+function resolveStaffPath(options, inventory) {
+  if (options.staffPath) return options.staffPath;
+  if (options.inventory && inventory && inventory.filePath) {
+    return path.join(path.dirname(inventory.filePath), 'staff.json');
+  }
+  if (process.env.STAFF_PATH) return process.env.STAFF_PATH;
+  const inventoryPath = process.env.INVENTORY_PATH || path.join(__dirname, 'data', 'inventory.json');
+  return path.join(path.dirname(inventoryPath), 'staff.json');
+}
+
 function variantName(id) {
   return (VARIANTS[id] && VARIANTS[id].name) || 'Keychain';
 }
@@ -228,6 +240,7 @@ function createApp(options = {}) {
     ? options.stripe
     : (process.env.STRIPE_SECRET_KEY ? require('stripe')(process.env.STRIPE_SECRET_KEY) : null);
   const adminToken = options.adminToken != null ? options.adminToken : (process.env.ADMIN_TOKEN || '');
+  const staff = options.staff || new StaffDirectory(resolveStaffPath(options, inventory), options.staffOptions || {});
 
   const cartChains = new Map();
   const app = express();
@@ -244,7 +257,7 @@ function createApp(options = {}) {
     if (origin && originAllowed(origin, publicSiteUrl, shopOrigin)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
-      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
     }
     if (req.method === 'OPTIONS') return res.sendStatus(204);
@@ -257,7 +270,7 @@ function createApp(options = {}) {
       stripe: Boolean(stripe),
       automaticTax,
       publicSiteUrl,
-      admin: adminToken.length >= 24,
+      admin: adminReady(adminToken, staff),
     });
   });
 
@@ -293,6 +306,7 @@ function createApp(options = {}) {
     stripe,
     refreshOrder,
     exportRow,
+    staff,
   }));
 
   app.post('/api/notify', async (req, res, next) => {
@@ -687,7 +701,7 @@ function createApp(options = {}) {
     }
   }
 
-  return { app, inventory, notify, sweep, handleStripeEvent, refreshOrder, publicSiteUrl, shopHost, cafeSiteUrl };
+  return { app, inventory, notify, staff, sweep, handleStripeEvent, refreshOrder, publicSiteUrl, shopHost, cafeSiteUrl };
 }
 
 function publicSession(session) {

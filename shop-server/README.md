@@ -37,6 +37,7 @@ Secrets come only from the environment. Copy `.env.example` to `.env` for local 
 | `STRIPE_AUTOMATIC_TAX` | no | Default on. Set `false` if Stripe Tax is not ready yet. |
 | `INVENTORY_PATH` | on Railway | File for stock and reservations. Local default: `shop-server/data/inventory.json`. On Railway: `/data/inventory.json`. |
 | `NOTIFY_PATH` | on Railway | Sold-out emails. Local default: `shop-server/data/notify.json`. On Railway: `/data/notify.json`. |
+| `STAFF_PATH` | no | Staff users and sessions. Default: `staff.json` in the same directory as `INVENTORY_PATH` (on Railway, `/data/staff.json` on the existing volume). |
 | `PORT` | no | Default `3710`. Railway sets this. |
 | `SHOP_HOST` | no | Hostname that should open the shop at `/`. Default `shop.domokuncafe.com`. Other hosts (staging, localhost) keep the current site. |
 | `CAFE_SITE_URL` | no | Main-site origin for cafe nav and footer links on `SHOP_HOST`. Default `https://domokuncafe.com`. No path and no trailing slash. |
@@ -44,7 +45,7 @@ Secrets come only from the environment. Copy `.env.example` to `.env` for local 
 | `ALLOW_CHECKOUT_PREVIEW` | no | `true` enables `/shop/success/?session_id=cs_test_preview` as a sample paid order. Keep `false` in production. |
 | `CORS_ORIGINS` | no | Extra browser origins, comma-separated. `https://domokuncafe.com`, `https://www.domokuncafe.com`, and `https://shop.domokuncafe.com` (or `https://` plus `SHOP_HOST`) are already allowed. |
 | `STRIPE_ALLOW_LIVE` | no | Set `true` only when you mean to charge real cards. |
-| `ADMIN_TOKEN` | for staff admin | Bearer token for `/api/admin/*` and the `/shop/admin/` page. 24+ random characters. Unset means admin answers 503. The page keeps it in `sessionStorage` for that origin only. The server does not set a cookie. |
+| `ADMIN_TOKEN` | for staff admin | Break-glass bearer for `/api/admin/*`. 24+ random characters. Use it to create the first admin. Email sign-in keeps working after that, including if you later remove the token and at least one user exists. With no token and no users, admin answers 503. |
 | `ROYALTY_DEFAULT_RATE` | no | Royalty on product revenue in the export. Default `0.08` (NHK DTC rate from the merch PRD). |
 | `ROYALTY_RATES` | no | JSON per variant, e.g. `{"pink-classic":0.08,"white-chef":0}`. Overrides the default. |
 
@@ -161,10 +162,20 @@ Wallets: enable Apple Pay, Google Pay, and Link in the Stripe Dashboard (test mo
 | `GET` | `/api/admin/inventory` | Staff. Cafe vs home stock, units held in open checkouts, count log. |
 | `POST` | `/api/admin/inventory` | Staff. `{variantId, location: cafe|home, count, reason}` sets a counted level. |
 | `GET` | `/api/admin/export/orders?since=` | Staff. Dashboard export (cents): gross, productRevenue, shipping, tax, stripeFee, net (balance transaction), refunded, per-line royalty, fulfillment status. |
+| `POST` | `/api/admin/login` | Public (admin must be configured). `{email, password}` → session token (12 hours) and an HttpOnly `domo_shop_session` cookie. Wrong email and wrong password share one error. |
+| `POST` | `/api/admin/logout` | Signed in. Revokes that session. The admin token itself is not revoked. |
+| `GET` | `/api/admin/me` | Signed in. Name, email, role. `bootstrap: true` when the caller used `ADMIN_TOKEN`. |
+| `POST` | `/api/admin/me/password` | A user account. `{currentPassword, newPassword}`. |
+| `GET` | `/api/admin/users` | Admin. List without password hashes. |
+| `POST` | `/api/admin/users` | Admin. `{name, email, role: admin\|staff, password, active?}`. |
+| `PATCH` | `/api/admin/users/:id` | Admin. Name, email, role, active, and optional `password` (sets a new one). |
+| `DELETE` | `/api/admin/users/:id` | Admin. Signs that person out. |
 
-Staff routes need `Authorization: Bearer $ADMIN_TOKEN`. The staff page is `/shop/admin/` on the pages origin (noindex, disallowed in robots.txt); it keeps the token in sessionStorage and prints packing slips (one per page) from the browser.
+Staff routes take `Authorization: Bearer` (a session token or `ADMIN_TOKEN`) or the session cookie. The staff page is `/shop/admin/` (noindex, disallowed in robots.txt). It keeps the bearer in `sessionStorage` for that tab. The cookie is for same-origin calls (this process serving the pages). The staging web app and API are different hosts, so the page uses the bearer. Passwords are scrypt hashes. Only the hash of a session token is stored. The last active admin cannot be deleted, demoted, or turned off.
 
-`scripts/sync-orders-to-sps.js` reads the export and, only with `--send`, POSTs it to `$SPS_API_URL/api/domo/merch-orders` (default `http://127.0.0.1:4000`). Without `--send` it is a dry run.
+Nothing in the shop sends mail (notify-me only writes a file), so there is no emailed reset link. An admin sets a new password on the Users tab and tells the person. A signed-in user changes their own on the Account tab. Every password field has a Show/Hide control.
+
+`scripts/sync-orders-to-sps.js` reads the export and, only with `--send`, POSTs it to `$SPS_API_URL/api/domo/merch-orders` (default `http://127.0.0.1:4000`). Without `--send` it is a dry run. It still authenticates with `ADMIN_TOKEN`.
 
 Notify-me addresses are only in the notify file. Nothing sends mail yet. Read the file on the volume when you are ready to write those people.
 
@@ -172,13 +183,14 @@ Notify-me addresses are only in the notify file. Nothing sends mail yet. Read th
 
 1. Create the Railway service described above. Do not merge this branch to `main` until the API is up and `shop/config.js` points at it. Merging `main` publishes www.
 2. Stripe test secret → `STRIPE_SECRET_KEY`. Webhook signing secret → `STRIPE_WEBHOOK_SECRET`. Shop origin → `PUBLIC_SITE_URL`.
-3. Volume at `/data`, plus `INVENTORY_PATH` and `NOTIFY_PATH`.
-4. Register the webhook events listed above, on the Railway URL.
-5. Turn on Stripe Tax (or set `STRIPE_AUTOMATIC_TAX=false`).
-6. Turn on the wallets you want, and Apple Pay’s domain file if you use it.
-7. Set `window.DOMO_SHOP_API_BASE` in `shop/config.js` to the Railway origin before the shop is served from GitHub Pages.
-8. Replace `/shop/img/keychain-pink.jpg` and `/shop/img/keychain-white-chef.jpg` (see `shop/README.md`) and remove the placeholder labels.
-9. Read the draft returns page (`/shop/returns/`) and the privacy page before calling them final. The returns page is marked draft in the UI.
-10. USPS labels are not bought by this server. The checkout line is the customer-facing promise. Buy postage when you pack.
-11. Keep a single replica. Hand-editing `inventory.json` while an order is in flight can race the next write. The first run starts at 50 cafe and 50 home per variant the first time the file is missing. Deleting the file resets stock.
-12. Stay on test keys until a real card should be charged. Live mode needs `STRIPE_ALLOW_LIVE=true`, a live secret key, and a live webhook secret.
+3. Volume at `/data`, plus `INVENTORY_PATH` and `NOTIFY_PATH`. Staff accounts are written to `staff.json` in that same directory. Set `STAFF_PATH` only if you want a different file. No second volume.
+4. Create the first admin: open `/shop/admin/`, choose “Sign in with the admin token”, paste `ADMIN_TOKEN`, open Users, and add an admin (name, email, password). Sign out, then sign in with that email. Do not delete or demote the last admin.
+5. Register the webhook events listed above, on the Railway URL.
+6. Turn on Stripe Tax (or set `STRIPE_AUTOMATIC_TAX=false`).
+7. Turn on the wallets you want, and Apple Pay’s domain file if you use it.
+8. Set `window.DOMO_SHOP_API_BASE` in `shop/config.js` to the Railway origin before the shop is served from GitHub Pages.
+9. Replace `/shop/img/keychain-pink.jpg` and `/shop/img/keychain-white-chef.jpg` (see `shop/README.md`) and remove the placeholder labels.
+10. Read the draft returns page (`/shop/returns/`) and the privacy page before calling them final. The returns page is marked draft in the UI.
+11. USPS labels are not bought by this server. The checkout line is the customer-facing promise. Buy postage when you pack.
+12. Keep a single replica. Hand-editing `inventory.json` while an order is in flight can race the next write. The first run starts at 50 cafe and 50 home per variant the first time the file is missing. Deleting the file resets stock.
+13. Stay on test keys until a real card should be charged. Live mode needs `STRIPE_ALLOW_LIVE=true`, a live secret key, and a live webhook secret.
