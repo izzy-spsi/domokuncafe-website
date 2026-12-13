@@ -15,17 +15,37 @@
     <header class="bar">
       <strong>Domo Cafe merch · staff</strong>
       <span class="mode" data-mode></span>
+      <span class="who" data-who hidden></span>
       <button type="button" class="link" data-logout hidden>Sign out</button>
     </header>
 
     <section data-login class="card">
       <h1>Staff sign-in</h1>
-      <p>Paste the shop admin token. It stays in this browser tab only.</p>
+      <p>Sign in with the email and password an admin gave you.</p>
       <form data-login-form>
-        <input type="password" name="token" autocomplete="off" placeholder="Admin token" required minlength="24">
-        <button type="submit">Open orders</button>
+        <label class="field">Email
+          <input type="email" name="email" autocomplete="username" required>
+        </label>
+        <label class="field">Password
+          <span class="secret">
+            <input type="password" name="password" autocomplete="current-password" required>
+            <button type="button" data-toggle-secret aria-pressed="false">Show</button>
+          </span>
+        </label>
+        <button type="submit">Sign in</button>
       </form>
       <p class="error" data-login-error></p>
+      <p class="hint"><button type="button" class="text" data-show-token>Sign in with the admin token</button></p>
+      <form data-token-form hidden>
+        <p>Paste the shop admin token. It stays in this browser tab only. Use this to create the first admin, or if you are locked out.</p>
+        <label class="field">Admin token
+          <span class="secret">
+            <input type="password" name="token" autocomplete="off" placeholder="Admin token" required minlength="24">
+            <button type="button" data-toggle-secret aria-pressed="false">Show</button>
+          </span>
+        </label>
+        <button type="submit">Open orders</button>
+      </form>
     </section>
 
     <main data-app hidden>
@@ -33,6 +53,8 @@
         <button type="button" data-tab="orders" class="on">Orders</button>
         <button type="button" data-tab="stock">Stock</button>
         <button type="button" data-tab="export">Export</button>
+        <button type="button" data-tab="users" hidden>Users</button>
+        <button type="button" data-tab="account">Account</button>
       </nav>
 
       <section data-panel="orders">
@@ -51,19 +73,23 @@
           <button type="button" data-print-paid>Print slips for all paid</button>
         </div>
         <p class="hint">Flow: <b>paid</b> → <b>packed</b> → <b>shipped</b> (tracking number required) or <b>picked up</b> (cafe pickup orders). “Back” undoes one step.</p>
+        <div class="table-wrap">
         <table class="orders">
           <thead><tr><th>Order</th><th>Paid</th><th>Customer</th><th>Items</th><th>Type</th><th>Total</th><th>Status</th><th></th></tr></thead>
           <tbody data-orders></tbody>
         </table>
+        </div>
         <p data-orders-empty hidden>No orders in this view.</p>
       </section>
 
       <section data-panel="stock" hidden>
         <p class="hint">Cafe pickup stock and ship-from-home stock are separate. A pickup order only takes cafe stock; a shipped order only takes home stock. “Held” = in an open checkout right now.</p>
+        <div class="table-wrap">
         <table>
           <thead><tr><th>Set</th><th>SKU</th><th>Cafe (pickup)</th><th>Home (ship)</th><th>Held cafe</th><th>Held home</th></tr></thead>
           <tbody data-stock></tbody>
         </table>
+        </div>
         <form data-stock-form class="card">
           <h2>Set a count</h2>
           <select name="variantId" data-variant-select required></select>
@@ -84,7 +110,72 @@
         <p>Orders for the Domo dashboard: gross, product revenue, shipping, tax, Stripe fee and net (from the balance transaction), per-line royalty, and fulfillment status. Amounts are cents.</p>
         <label>Since <input type="date" data-since></label>
         <button type="button" data-export>Download JSON</button>
-        <p class="hint">API: <code>GET /api/admin/export/orders?since=YYYY-MM-DD</code> with <code>Authorization: Bearer &lt;ADMIN_TOKEN&gt;</code>.</p>
+        <p class="hint">API: <code>GET /api/admin/export/orders?since=YYYY-MM-DD</code> with <code>Authorization: Bearer</code> (a session token, or the admin token).</p>
+      </section>
+
+      <section data-panel="users" hidden>
+        <p class="hint">Admins manage who can sign in. Staff can pack orders and count stock. The last admin cannot be deleted, demoted, or turned off. There is no email reset — set a password here and tell them.</p>
+        <div class="table-wrap">
+          <table class="people">
+            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th></th></tr></thead>
+            <tbody data-users></tbody>
+          </table>
+        </div>
+        <p data-users-empty hidden>No staff users yet. Add the first admin below.</p>
+        <form data-user-form class="card">
+          <h2 data-user-form-title>Add a user</h2>
+          <input type="hidden" name="id" value="">
+          <input type="text" name="name" required maxlength="80" placeholder="Name" autocomplete="off">
+          <input type="email" name="email" required maxlength="200" placeholder="Email" autocomplete="off">
+          <select name="role" required>
+            <option value="staff">Staff</option>
+            <option value="admin">Admin</option>
+          </select>
+          <label class="check"><input type="checkbox" name="active" checked> Active</label>
+          <div class="field grow">
+            <span data-password-label>Password</span>
+            <span class="secret">
+              <input type="password" name="password" autocomplete="new-password" minlength="10" required>
+              <button type="button" data-toggle-secret aria-pressed="false">Show</button>
+            </span>
+            <span class="hint" data-password-hint>At least 10 characters. Use Show so you can read it to them.</span>
+          </div>
+          <button type="submit" data-user-save>Add user</button>
+          <button type="button" class="ghost" data-user-cancel hidden>Cancel</button>
+          <button type="button" class="ghost danger" data-user-delete hidden>Delete</button>
+          <p class="error" data-user-error></p>
+        </form>
+      </section>
+
+      <section data-panel="account" hidden>
+        <div class="card" data-account-bootstrap hidden>
+          <h2>Admin token</h2>
+          <p>You’re signed in with the shared admin token. Add an admin on the Users tab, then sign out and use email and password.</p>
+        </div>
+        <form data-password-form class="card">
+          <h2>Change your password</h2>
+          <label class="field">Current password
+            <span class="secret">
+              <input type="password" name="currentPassword" autocomplete="current-password" required>
+              <button type="button" data-toggle-secret aria-pressed="false">Show</button>
+            </span>
+          </label>
+          <label class="field">New password
+            <span class="secret">
+              <input type="password" name="newPassword" autocomplete="new-password" required minlength="10">
+              <button type="button" data-toggle-secret aria-pressed="false">Show</button>
+            </span>
+          </label>
+          <label class="field">Confirm new password
+            <span class="secret">
+              <input type="password" name="confirmPassword" autocomplete="new-password" required minlength="10">
+              <button type="button" data-toggle-secret aria-pressed="false">Show</button>
+            </span>
+          </label>
+          <button type="submit">Update password</button>
+          <p class="error" data-password-error></p>
+          <p class="hint" data-password-ok></p>
+        </form>
       </section>
     </main>
   </div>
