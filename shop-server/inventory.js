@@ -255,6 +255,26 @@ class Inventory {
       .sort((a, b) => (b.fulfilledAt || 0) - (a.fulfilledAt || 0));
   }
 
+  /**
+   * Claim the right to email this paid order. Keyed by Checkout Session id so
+   * a webhook retry, or a second paid event for the same session, does not
+   * send another copy. The claim is written before the send.
+   */
+  claimOrderEmail(reservationId, sessionId) {
+    return this.lock(() => {
+      const data = this.read();
+      const reservation = data.reservations[reservationId];
+      if (!reservation || reservation.status !== 'fulfilled') return { missing: true };
+      const key = sessionId || reservation.sessionId || reservationId;
+      if (reservation.orderEmail && reservation.orderEmail.sessionId) {
+        return { already: true, sessionId: reservation.orderEmail.sessionId };
+      }
+      reservation.orderEmail = { sessionId: key, claimedAt: Date.now() };
+      this.write(data);
+      return { claimed: true, sessionId: key };
+    });
+  }
+
   /** Merge Stripe-derived order details (customer, address, amounts, fees). */
   setOrder(reservationId, patch) {
     return this.lock(() => {

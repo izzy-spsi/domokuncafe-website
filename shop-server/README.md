@@ -25,6 +25,8 @@ Ship orders decrement `home`. Pickup orders decrement `cafe`. Checkout collects 
 
 Stock is reserved when the Checkout Session is created, confirmed on `checkout.session.completed`, released on expiry or a failed async payment, and restored on `charge.refunded`.
 
+A paid session also emails the buyer a confirmation and emails `ORDER_ALERT_TO` a packing alert. The send is claimed once per Checkout Session, so a webhook retry does not send a second copy. A failed send is logged and the webhook still returns 200.
+
 ## Env vars
 
 Secrets come only from the environment. Copy `.env.example` to `.env` for local runs. `.env` is gitignored. Never commit keys.
@@ -47,6 +49,9 @@ Secrets come only from the environment. Copy `.env.example` to `.env` for local 
 | `ADMIN_TOKEN` | for staff admin | Bearer token for `/api/admin/*` and the `/shop/admin/` page. 24+ random characters. Unset means admin answers 503. The page keeps it in `sessionStorage` for that origin only. The server does not set a cookie. |
 | `ROYALTY_DEFAULT_RATE` | no | Royalty on product revenue in the export. Default `0.08` (NHK DTC rate from the merch PRD). |
 | `ROYALTY_RATES` | no | JSON per variant, e.g. `{"pink-classic":0.08,"white-chef":0}`. Overrides the default. |
+| `RESEND_API_KEY` | to email orders | Resend API key. Unset skips email and the webhook still returns 200. Store it only as a Railway variable. |
+| `ORDER_EMAIL_FROM` | no | From address. Default `Domo Cafe <onboarding@resend.dev>`. Change this when a verified Domo Cafe sender exists. |
+| `ORDER_ALERT_TO` | no | Manager alert. Default `managers@domokuncafe.com`. |
 
 The browser learns the API origin from `shop/config.js` (`window.DOMO_SHOP_API_BASE`). That value is public. Leave it empty when this server also serves the pages (localhost and `shop.domokuncafe.com`). On GitHub Pages, set it to this service’s Railway origin.
 
