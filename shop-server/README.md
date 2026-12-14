@@ -19,7 +19,7 @@ Shipping is USPS Ground Advantage, United States only:
 
 - $4.95 when the order has 1 item
 - free when the order has 2 or more items
-- free cafe pickup at 8340 La Palma Ave Ste R, Buena Park, CA 90620
+- free cafe pickup at 8340 La Palma Ave, Unit R, Buena Park, CA 90620
 
 Ship orders decrement `home`. Pickup orders decrement `cafe`. Checkout collects a US address, email, and phone. Card wallets (Apple Pay, Google Pay, Link) show up when they are enabled on the Stripe account. Guest checkout only. There are no shop accounts.
 
@@ -140,7 +140,7 @@ Copy the signing secret into `STRIPE_WEBHOOK_SECRET` and redeploy. The route che
 
 Stripe Tax (so `automatic_tax` works): set the head-office address (the cafe) and add a California registration. Without a registration Stripe Tax computes $0. If session creation fails with an origin-address error, fix that in the Dashboard or set `STRIPE_AUTOMATIC_TAX=false`.
 
-Tax behavior: prices and the shipping rate are tax-exclusive. Products use `txcd_99999999` (general tangible goods); shipping uses `txcd_92010001`. Shipped orders are taxed by the delivery address (Checkout shows tax after the address is entered). Pickup orders create a Stripe Customer whose shipping address is the cafe (8340 La Palma Ave Ste R, Buena Park, CA 90620), so Stripe Tax uses the cafe as the tax location and Checkout skips the shipping-address form (billing address is still collected).
+Tax behavior: prices and the shipping rate are tax-exclusive. Products use `txcd_99999999` (general tangible goods); shipping uses `txcd_92010001`. Shipped orders are taxed by the delivery address (Checkout shows tax after the address is entered). Pickup orders create a Stripe Customer whose shipping address is the cafe (8340 La Palma Ave, Unit R, Buena Park, CA 90620), so Stripe Tax uses the cafe as the tax location and Checkout skips the shipping-address form (billing address is still collected).
 
 Wallets: enable Apple Pay, Google Pay, and Link in the Stripe Dashboard (test mode). Checkout does not pin `payment_method_types` to card, so those wallets can appear. Add the shop domain where Apple Pay asks for a domain association file.
 

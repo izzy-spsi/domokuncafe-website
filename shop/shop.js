@@ -334,7 +334,7 @@
       '<label><input type="radio" name="fulfillment" value="ship"' + (cart.fulfillment === 'ship' ? ' checked' : '') + '>' +
       '<strong>Ship it</strong><small>USPS Ground Advantage, US only. $4.95 for one set, free on two or more. Ships within 2 business days.</small></label>' +
       '<label><input type="radio" name="fulfillment" value="pickup"' + (cart.fulfillment === 'pickup' ? ' checked' : '') + '>' +
-      '<strong>Cafe pickup — free</strong><small>8340 La Palma Ave Ste R, Buena Park, CA 90620.</small></label></fieldset>';
+      '<strong>Cafe pickup — free</strong><small>8340 La Palma Ave, Unit R, Buena Park, CA 90620.</small></label></fieldset>';
     root.innerHTML =
       '<div class="cart-layout"><div class="cart-lines"><h2>Sets</h2>' + lines +
       (notes.length ? '<p class="cart-error">' + esc(notes.join(' ')) + '</p>' : '') +
@@ -465,7 +465,7 @@
         return '<li><span>' + esc(item.name) + ' × ' + esc(item.qty) + '</span><span>' + money(item.qty * catalog.priceCents) + '</span></li>';
       }).join('');
       var handoff = order.fulfillment === 'pickup'
-        ? 'Cafe pickup at 8340 La Palma Ave Ste R, Buena Park, CA 90620. We will have it ready at the counter.'
+        ? 'Cafe pickup at 8340 La Palma Ave, Unit R, Buena Park, CA 90620. We will have it ready at the counter.'
         : 'Ships within 2 business days via USPS Ground Advantage.';
       root.innerHTML =
         (order.preview ? '<p class="draft-banner confirm-banner">Sample order for layout review. No payment was taken.</p>' : '') +

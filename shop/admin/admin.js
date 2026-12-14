@@ -189,7 +189,7 @@
         el('div', {}, [
           el('h2', { text: 'Contact' }), el('div', { text: order.email || '' }), el('div', { text: order.phone || '' }),
           el('h2', { text: pickup ? 'Pickup at' : 'Ship from', style: 'margin-top:.6rem' }),
-          el('div', { text: 'Domo Cafe, 8340 La Palma Ave Ste R' }), el('div', { text: 'Buena Park, CA 90620' }),
+          el('div', { text: 'Domo Cafe, 8340 La Palma Ave, Unit R' }), el('div', { text: 'Buena Park, CA 90620' }),
         ]),
       ]),
       el('table', {}, [

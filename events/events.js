@@ -12,11 +12,11 @@
   var SITE = 'https://domokuncafe.com';
   var VENUE = {
     name: 'Domo Cafe',
-    street: '8340 La Palma Ave',
+    street: '8340 La Palma Ave, Unit R',
     city: 'Buena Park',
     region: 'CA',
     zip: '90620',
-    full: 'Domo Cafe, 8340 La Palma Ave, Buena Park, CA 90620'
+    full: 'Domo Cafe, 8340 La Palma Ave, Unit R, Buena Park, CA 90620'
   };
   var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
