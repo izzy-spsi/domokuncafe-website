@@ -15,6 +15,7 @@ const path = require('path');
 const express = require('express');
 const { Inventory } = require('./inventory');
 const { NotifyList } = require('./notify');
+const { buildOrderMessages, reservationWithSession, sendViaResend } = require('./order-email');
 const {
   PRICE_CENTS,
   VARIANTS,
@@ -118,6 +119,19 @@ function createApp(options = {}) {
   const stripe = options.stripe !== undefined
     ? options.stripe
     : (process.env.STRIPE_SECRET_KEY ? require('stripe')(process.env.STRIPE_SECRET_KEY) : null);
+  const orderEmailFrom = options.orderEmailFrom != null
+    ? options.orderEmailFrom
+    : (process.env.ORDER_EMAIL_FROM || 'Domo Cafe <onboarding@resend.dev>');
+  const orderAlertTo = options.orderAlertTo != null
+    ? options.orderAlertTo
+    : (process.env.ORDER_ALERT_TO || 'managers@domokuncafe.com');
+  const resendApiKey = options.resendApiKey != null
+    ? options.resendApiKey
+    : (process.env.RESEND_API_KEY || '');
+  const sendOrderMail = options.sendOrderMail || ((payload) => sendViaResend(Object.assign({
+    apiKey: resendApiKey,
+    from: orderEmailFrom,
+  }, payload)));
 
   const cartChains = new Map();
   const app = express();
@@ -419,8 +433,11 @@ function createApp(options = {}) {
     if (!object) return;
     if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
       if (object.payment_status !== 'paid' && object.payment_status !== 'no_payment_required') return;
-      const result = await inventory.fulfill(object.metadata && object.metadata.reservation_id, object.id, event.id);
+      const reservationId = object.metadata && object.metadata.reservation_id;
+      const result = await inventory.fulfill(reservationId, object.id, event.id);
       if (result.missing) throw new Error('Reservation missing for ' + event.type);
+      const emailable = result.fulfilled || result.duplicate || (result.noop && result.status === 'fulfilled');
+      if (emailable) await notifyPaidOrder(reservationId, object);
       return;
     }
     if (event.type === 'checkout.session.expired' || event.type === 'checkout.session.async_payment_failed') {
@@ -439,6 +456,37 @@ function createApp(options = {}) {
         eventId: event.id,
       });
       if (result.missing) throw new Error('Reservation missing for refund');
+    }
+  }
+
+  async function notifyPaidOrder(reservationId, session) {
+    const canSend = Boolean(options.sendOrderMail) || Boolean(resendApiKey);
+    if (!canSend) {
+      console.error('Order email skipped: set RESEND_API_KEY on the shop server.');
+      return;
+    }
+    let claim;
+    try {
+      claim = await inventory.claimOrderEmail(reservationId, session && session.id);
+    } catch (error) {
+      console.error('Order email claim failed', reservationId, error.message);
+      return;
+    }
+    if (!claim || !claim.claimed) return;
+    try {
+      const reservation = reservationWithSession(inventory.get(reservationId), session);
+      if (!reservation) return;
+      const messages = buildOrderMessages(reservation, {
+        adminUrl: publicSiteUrl + '/shop/admin/',
+        alertTo: orderAlertTo,
+      });
+      await sendOrderMail({
+        sessionId: claim.sessionId,
+        customer: messages.customer,
+        alert: messages.alert,
+      });
+    } catch (error) {
+      console.error('Order email failed', reservationId, error.message);
     }
   }
 

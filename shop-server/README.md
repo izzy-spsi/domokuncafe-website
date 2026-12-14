@@ -19,7 +19,7 @@ Shipping is USPS Ground Advantage, United States only:
 
 - $4.95 when the order has 1 item
 - free when the order has 2 or more items
-- free cafe pickup at 8340 La Palma Ave Ste R, Buena Park, CA 90620
+- free cafe pickup at 8340 La Palma Ave, Unit R, Buena Park, CA 90620
 
 Ship orders decrement `home`. Pickup orders decrement `cafe`. Checkout collects a US address, email, and phone. Card wallets (Apple Pay, Google Pay, Link) show up when they are enabled on the Stripe account. Guest checkout only. There are no shop accounts.
 
