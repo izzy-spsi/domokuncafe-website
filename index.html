@@ -116,9 +116,14 @@
           "validThrough": "2027-01-01"
         }
       ],
-      "hasMenu": {
-        "@id": "https://domokuncafe.com/#domo-hour-menu"
-      },
+      "hasMenu": [
+        {
+          "@id": "https://domokuncafe.com/#menu"
+        },
+        {
+          "@id": "https://domokuncafe.com/#domo-hour-menu"
+        }
+      ],
       "makesOffer": {
         "@id": "https://domokuncafe.com/#happy-hour-offer"
       },
@@ -126,6 +131,176 @@
         "https://www.instagram.com/domokuncafe",
         "https://www.tiktok.com/@domokuncafe",
         "https://www.facebook.com/domokuncafe"
+      ]
+    },
+    {
+      "@type": "Menu",
+      "@id": "https://domokuncafe.com/#menu",
+      "name": "Domo Cafe menu",
+      "description": "Domo Cafe food menu in Buena Park.",
+      "hasMenuSection": [
+        {
+          "@type": "MenuSection",
+          "name": "Most loved",
+          "hasMenuItem": [
+            {
+              "@type": "MenuItem",
+              "name": "Domo's Double Smash Burger",
+              "description": "Two wagyu smash patties, melted American cheese, pickles, caramelized onions & yum yum sauce, on a toasted Domo brioche bun. Furikake waffle fries included. Make it Cali-Style +5 (avocado, lettuce, tomato). Smoked Bacon +5. Gluten-free bun available at no extra charge.",
+              "offers": {
+                "@type": "Offer",
+                "price": "19.00",
+                "priceCurrency": "USD",
+                "availability": "https://schema.org/InStock"
+              }
+            }
+          ]
+        },
+        {
+          "@type": "MenuSection",
+          "name": "Choose your handheld side",
+          "description": "Prices shown are upgrades from Furikake Waffle Fries. Furikake Waffle Fries included.",
+          "hasMenuItem": [
+            {
+              "@type": "MenuItem",
+              "name": "Sweet Potato Fries",
+              "description": "Upgrade from included Furikake Waffle Fries. Tossed in cinnamon and drizzled with honey.",
+              "offers": { "@type": "Offer", "price": "4.00", "priceCurrency": "USD", "availability": "https://schema.org/InStock" }
+            },
+            {
+              "@type": "MenuItem",
+              "name": "Domo-Style Fries",
+              "description": "Upgrade from included Furikake Waffle Fries. Caramelized onions, yellow cheese and burger sauce.",
+              "image": "https://domokuncafe.com/assets/menu/doordash/Domo%20Style%20Fries.jpg",
+              "offers": { "@type": "Offer", "price": "4.00", "priceCurrency": "USD", "availability": "https://schema.org/InStock" }
+            },
+            {
+              "@type": "MenuItem",
+              "name": "Japanese Curry Mac & Cheese",
+              "description": "Upgrade from included Furikake Waffle Fries.",
+              "offers": { "@type": "Offer", "price": "5.00", "priceCurrency": "USD", "availability": "https://schema.org/InStock" }
+            }
+          ]
+        },
+        {
+          "@type": "MenuSection",
+          "name": "Handhelds",
+          "description": "Gluten-free buns available at no extra charge.",
+          "hasMenuItem": [
+            {
+              "@type": "MenuItem",
+              "name": "Domo Boss Burger",
+              "description": "Premium 6oz burger patty, house burger sauce, tomato, lettuce, American cheese on a toasted Domo brioche bun. Add-ons: Domo Fried Egg +3, smoked bacon +5, avocado +3.",
+              "image": "https://domokuncafe.com/assets/menu/doordash/Boss%20Burger.jpg",
+              "offers": { "@type": "Offer", "price": "18.00", "priceCurrency": "USD", "availability": "https://schema.org/InStock" }
+            },
+            {
+              "@type": "MenuItem",
+              "name": "Kimchi Katsu Sandwich",
+              "description": "Crispy chicken katsu tossed in Korean sauce, kimchi, yuzu coleslaw, scallions, sesame, yum yum sauce on a Domo brioche bun. Add-ons: Domo Fried Egg +3, smoked bacon +5, avocado +3.",
+              "image": "https://domokuncafe.com/assets/menu/doordash/Kimchi%20Katsu.jpg",
+              "offers": { "@type": "Offer", "price": "19.00", "priceCurrency": "USD", "availability": "https://schema.org/InStock" }
+            },
+            {
+              "@type": "MenuItem",
+              "name": "Domo Malibu Burger",
+              "description": "Veggie patty melted with sharp pepper jack, avocado, iceberg lettuce, ripe tomato, crunchy red onion and spicy mayo on a Domo brioche bun. Add-ons: Domo Fried Egg +3, extra avocado +3.",
+              "suitableForDiet": "https://schema.org/VegetarianDiet",
+              "offers": { "@type": "Offer", "price": "16.00", "priceCurrency": "USD", "availability": "https://schema.org/InStock" }
+            }
+          ]
+        },
+        {
+          "@type": "MenuSection",
+          "name": "Domo Jr.",
+          "description": "For all ages. Includes waffle fries.",
+          "hasMenuItem": [
+            {
+              "@type": "MenuItem",
+              "name": "Chicken Nuggets",
+              "image": "https://domokuncafe.com/assets/menu/doordash/Domo%20Junior%20Nuggets.jpg",
+              "offers": { "@type": "Offer", "price": "11.00", "priceCurrency": "USD", "availability": "https://schema.org/InStock" }
+            },
+            {
+              "@type": "MenuItem",
+              "name": "Domo Cheeseburger",
+              "image": "https://domokuncafe.com/assets/menu/doordash/Domo%20Junior%20Cheeseburger.jpg",
+              "offers": { "@type": "Offer", "price": "11.00", "priceCurrency": "USD", "availability": "https://schema.org/InStock" }
+            },
+            {
+              "@type": "MenuItem",
+              "name": "Mac & Cheese",
+              "offers": { "@type": "Offer", "price": "11.00", "priceCurrency": "USD", "availability": "https://schema.org/InStock" }
+            }
+          ]
+        },
+        {
+          "@type": "MenuSection",
+          "name": "Plates",
+          "hasMenuItem": [
+            {
+              "@type": "MenuItem",
+              "name": "Domo Moco",
+              "description": "A juicy 6oz beef patty over steamed rice, topped with rich house gravy and a sunny-side-up egg.",
+              "image": "https://domokuncafe.com/assets/menu/doordash/Domo%20Moco.jpg",
+              "offers": { "@type": "Offer", "price": "18.00", "priceCurrency": "USD", "availability": "https://schema.org/InStock" }
+            },
+            {
+              "@type": "MenuItem",
+              "name": "Golden Katsu Curry",
+              "description": "Chicken Katsu, signature Japanese curry, jasmine rice, and Domo fried egg.",
+              "image": "https://domokuncafe.com/assets/menu/doordash/Katsu%20Curry.jpg",
+              "offers": { "@type": "Offer", "price": "20.00", "priceCurrency": "USD", "availability": "https://schema.org/InStock" }
+            },
+            {
+              "@type": "MenuItem",
+              "name": "Crispy Chicken Loaded Fries",
+              "description": "Crispy chicken chunks in gochujang over furikake waffle fries, yum yum sauce, scallions, sesame seeds.",
+              "image": "https://domokuncafe.com/assets/menu/doordash/Crispy%20Loaded%20Fries.jpg",
+              "offers": { "@type": "Offer", "price": "18.00", "priceCurrency": "USD", "availability": "https://schema.org/InStock" }
+            }
+          ]
+        },
+        {
+          "@type": "MenuSection",
+          "name": "À La Carte",
+          "hasMenuItem": [
+            {
+              "@type": "MenuItem",
+              "name": "Domo Cauliflower Bites",
+              "description": "Crispy breaded cauliflower bites tossed in a sweet and spicy gochujang or buffalo sauce.",
+              "image": "https://domokuncafe.com/assets/domoween/lto/bites-back-gochujang.jpg",
+              "offers": { "@type": "Offer", "price": "8.00", "priceCurrency": "USD", "availability": "https://schema.org/InStock" }
+            },
+            { "@type": "MenuItem", "name": "Waffle Fries", "offers": { "@type": "Offer", "price": "5.00", "priceCurrency": "USD", "availability": "https://schema.org/InStock" } },
+            {
+              "@type": "MenuItem",
+              "name": "Sweet Potato Fries",
+              "description": "Tossed in cinnamon and drizzled with honey.",
+              "offers": { "@type": "Offer", "price": "6.00", "priceCurrency": "USD", "availability": "https://schema.org/InStock" }
+            },
+            {
+              "@type": "MenuItem",
+              "name": "Domo-Style Fries",
+              "description": "Caramelized onions, yellow cheese and burger sauce.",
+              "offers": { "@type": "Offer", "price": "7.00", "priceCurrency": "USD", "availability": "https://schema.org/InStock" }
+            },
+            { "@type": "MenuItem", "name": "Curry Mac & Cheese", "offers": { "@type": "Offer", "price": "8.00", "priceCurrency": "USD", "availability": "https://schema.org/InStock" } },
+            { "@type": "MenuItem", "name": "Chicken Katsu", "offers": { "@type": "Offer", "price": "8.00", "priceCurrency": "USD", "availability": "https://schema.org/InStock" } },
+            { "@type": "MenuItem", "name": "Mac & Cheese", "offers": { "@type": "Offer", "price": "8.00", "priceCurrency": "USD", "availability": "https://schema.org/InStock" } }
+          ]
+        },
+        {
+          "@type": "MenuSection",
+          "name": "Sauces",
+          "hasMenuItem": [
+            { "@type": "MenuItem", "name": "Ranch" },
+            { "@type": "MenuItem", "name": "Sriracha" },
+            { "@type": "MenuItem", "name": "Chili Crisp" },
+            { "@type": "MenuItem", "name": "Yum Yum Sauce" },
+            { "@type": "MenuItem", "name": "Spicy Mayo" }
+          ]
+        }
       ]
     },
     {
@@ -419,6 +594,46 @@
     .menu-shot { background: #fff; border-radius: var(--round); box-shadow: 0 8px 25px rgba(74,37,13,.08); margin: 0; overflow: hidden; }
     .menu-shot img { aspect-ratio: 3 / 2; background: #f7efe6; object-fit: cover; object-position: center; width: 100%; }
     .menu-shot figcaption { font-family: var(--display); font-size: 1.15rem; line-height: 1.2; padding: .85rem 1rem 1.05rem; }
+    .menu-hero { background: var(--red); border-radius: var(--round); color: #fff; margin-bottom: .4rem; padding: 1.5rem 1.6rem 1.45rem; }
+    .menu-hero .eyebrow { color: #FFD98B; }
+    .menu-hero__top { align-items: flex-end; display: flex; gap: 1rem; justify-content: space-between; }
+    .menu-hero h3 { color: #fff; font-size: clamp(2rem, 4vw, 3.1rem); margin: .15rem 0 0; }
+    .menu-hero__price { color: #fff; font-family: var(--display); font-size: clamp(2.8rem, 6vw, 4.2rem); line-height: .85; margin: 0; }
+    .menu-hero__desc { font-size: 1.02rem; margin: .9rem 0 0; max-width: 46rem; }
+    .menu-hero__meta { font-size: .95rem; margin: .45rem 0 0; }
+    .menu-group { margin-top: 2.8rem; }
+    .menu-group__head { margin-bottom: 1.1rem; }
+    .menu-group__head h3 { font-size: clamp(1.8rem, 3.5vw, 2.6rem); margin-bottom: .35rem; }
+    .menu-group__note { color: #694d3b; margin: 0; max-width: 42rem; }
+    .menu-upgrades { align-items: start; display: grid; gap: 1rem; grid-template-columns: repeat(3, 1fr); }
+    .menu-grid--single { grid-template-columns: minmax(0, 320px); }
+    .menu-upgrade, .menu-dish { background: #fff; border-radius: var(--round); box-shadow: 0 8px 25px rgba(74,37,13,.08); overflow: hidden; }
+    .menu-upgrade img, .menu-jr__item img { aspect-ratio: 3 / 2; object-fit: cover; width: 100%; }
+    .menu-upgrade__copy, .menu-dish__body { padding: 1.1rem 1.2rem 1.25rem; }
+    .menu-stack { display: grid; gap: 1rem; }
+    .menu-dish { display: grid; grid-template-columns: minmax(160px, 230px) 1fr; }
+    .menu-dish--text { grid-template-columns: 1fr; }
+    .menu-dish img { height: 100%; min-height: 150px; object-fit: cover; width: 100%; }
+    .menu-line { align-items: baseline; display: flex; gap: 1rem; justify-content: space-between; }
+    .menu-line h3 { font-size: 1.45rem; margin: 0; }
+    .menu-tag { display: inline-block; margin-bottom: .2rem; }
+    .menu-price { color: var(--red); font-family: var(--display); font-size: 1.85rem; line-height: 1; margin: 0; white-space: nowrap; }
+    .menu-dish .menu-price, .menu-upgrade .menu-price, .menu-simple .menu-price, .menu-jr .menu-line .menu-price { color: var(--red); }
+    .menu-dish p, .menu-upgrade p { color: #694d3b; font-size: .92rem; margin: .45rem 0 0; }
+    .menu-addons { font-size: .88rem; }
+    .menu-jr { background: var(--brown-dark); border-radius: var(--round); color: #F9EBDD; padding: 1.35rem 1.3rem 1.45rem; }
+    .menu-jr > h3 { color: #FFD98B; font-size: clamp(1.8rem, 3vw, 2.4rem); margin-bottom: .15rem; }
+    .menu-jr__note { margin: 0 0 1rem; }
+    .menu-jr__grid { align-items: start; display: grid; gap: 1rem; grid-template-columns: repeat(3, 1fr); }
+    .menu-jr__item { background: var(--cream); border-radius: 1rem; color: var(--ink); overflow: hidden; }
+    .menu-jr__copy { padding: .95rem 1rem 1.05rem; }
+    .menu-jr .menu-line h3 { color: var(--ink); font-size: 1.3rem; }
+    .menu-simple { display: grid; gap: .1rem 2rem; grid-template-columns: 1fr 1fr; margin-top: .4rem; }
+    .menu-simple div { align-items: baseline; border-bottom: 1px solid rgba(139,69,19,.18); display: flex; gap: 1rem; justify-content: space-between; padding: .7rem 0; }
+    .menu-simple span { font-family: var(--display); font-size: 1.25rem; }
+    .menu-simple .menu-price { font-size: 1.5rem; }
+    .menu-sauces { display: flex; flex-wrap: wrap; gap: .55rem; list-style: none; margin: 0; padding: 0; }
+    .menu-sauces li { background: #fff; border-radius: 999px; box-shadow: 0 8px 25px rgba(74,37,13,.08); font-weight: 700; padding: .45rem 1rem; }
     .chomps { overflow: hidden; position: relative; }
     .chomps::before, .chomps::after { border: 2px solid rgba(255,255,255,.2); border-radius: 50%; content: ""; height: 26rem; position: absolute; width: 26rem; }
     .chomps::before { left: -14rem; top: -10rem; }
@@ -507,6 +722,8 @@
       .hero__dot { flex: 1 1 auto; max-width: 1.1rem; width: auto; }
       .hero__shade { background: linear-gradient(90deg, rgba(43,26,18,.82), rgba(43,26,18,.5)); }
       .menu-grid, .menu-gallery, .values-grid { grid-template-columns: repeat(2, 1fr); }
+      .menu-upgrades, .menu-jr__grid, .menu-dish { grid-template-columns: 1fr; }
+      .menu-dish img { aspect-ratio: 3 / 2; height: auto; min-height: 0; }
       .chomps__inner, .visit-grid { grid-template-columns: 1fr; }
       .tiers { gap: .4rem; }
       .tiers li { font-size: 1rem; min-height: 5.7rem; }
@@ -525,6 +742,8 @@
       .section-heading { align-items: start; flex-direction: column; gap: .8rem; }
       .menu-grid, .values-grid, .events-grid, .faq-grid { grid-template-columns: 1fr; }
       .menu-gallery { grid-template-columns: repeat(2, 1fr); }
+      .menu-simple { grid-template-columns: 1fr; }
+      .menu-hero__top { align-items: flex-start; flex-direction: column; }
       .menu-card img { aspect-ratio: 3 / 2; }
       .menu-shot figcaption { font-size: 1rem; padding: .7rem .8rem .9rem; }
       .tiers { grid-template-columns: repeat(2, 1fr); }
@@ -775,37 +994,169 @@
     <section class="section section--cream" id="menu" aria-labelledby="menu-heading">
       <div class="container">
         <div class="section-heading"><div><div class="eyebrow">What we're serving</div><h2 id="menu-heading">Big flavor.<br>Zero boring bites.</h2></div><p>Pull up a chair for craveable comfort food, playful drinks, and Domo favorites made for sharing.</p></div>
-        <div class="menu-grid">
-          <article class="menu-card"><img src="assets/menu/doordash/Katsu%20Curry.jpg" alt="Katsu Curry" loading="lazy"><div class="menu-card__copy"><div class="menu-card__tag">Domo pick</div><h3>Katsu Curry</h3><p>Crispy, saucy, and deeply cozy.</p></div></article>
-          <article class="menu-card"><img src="assets/menu/doordash/Yakisoba.jpg" alt="Yakisoba" loading="lazy"><div class="menu-card__copy"><div class="menu-card__tag">Fan favorite</div><h3>Yakisoba</h3><p>A savory favorite with a little magic.</p></div></article>
-          <article class="menu-card"><img src="assets/menu/doordash/Strawberry%20Matcha.jpg" alt="Strawberry Matcha" loading="lazy"><div class="menu-card__copy"><div class="menu-card__tag">Sip happy</div><h3>Sweet Sips</h3><p>Bright, refreshing, and photo-ready.</p></div></article>
-          <article class="menu-card"><img src="assets/menu/doordash/Crispy%20Loaded%20Fries.jpg" alt="Crispy Loaded Fries" loading="lazy"><div class="menu-card__copy"><div class="menu-card__tag">For the table</div><h3>Crispy Loaded Fries</h3><p>Golden crunch for the whole crew.</p></div></article>
+        <article class="menu-hero">
+          <div class="eyebrow">Most loved</div>
+          <div class="menu-hero__top">
+            <h3>Domo's Double Smash Burger</h3>
+            <p class="menu-hero__price">$19</p>
+          </div>
+          <p class="menu-hero__desc">Two wagyu smash patties, melted American cheese, pickles, caramelized onions &amp; yum yum sauce, on a toasted Domo brioche bun. Furikake waffle fries included.</p>
+          <p class="menu-hero__meta"><strong>Make it Cali-Style +$5</strong> avocado, lettuce, tomato</p>
+          <p class="menu-hero__meta">Smoked Bacon +$5 · Gluten-free bun available at no extra charge</p>
+        </article>
+
+        <div class="menu-group">
+          <div class="menu-group__head">
+            <h3>Choose your handheld side</h3>
+            <p class="menu-group__note">Prices shown are upgrades from Furikake Waffle Fries. Furikake Waffle Fries included.</p>
+          </div>
+          <div class="menu-upgrades">
+            <article class="menu-upgrade">
+              <div class="menu-upgrade__copy">
+                <div class="menu-line"><h3>Sweet Potato Fries</h3><p class="menu-price">+$4</p></div>
+                <p>Tossed in cinnamon and drizzled with honey.</p>
+              </div>
+            </article>
+            <article class="menu-upgrade">
+              <img src="assets/menu/doordash/Domo%20Style%20Fries.jpg" alt="Domo-Style Fries" loading="lazy">
+              <div class="menu-upgrade__copy">
+                <div class="menu-line"><h3>Domo-Style Fries</h3><p class="menu-price">+$4</p></div>
+                <p>Caramelized onions, yellow cheese and burger sauce.</p>
+              </div>
+            </article>
+            <article class="menu-upgrade">
+              <div class="menu-upgrade__copy">
+                <div class="menu-line"><h3>Japanese Curry Mac &amp; Cheese</h3><p class="menu-price">+$5</p></div>
+              </div>
+            </article>
+          </div>
         </div>
+
+        <div class="menu-group">
+          <div class="menu-group__head">
+            <h3>Handhelds</h3>
+            <p class="menu-group__note">Gluten-free buns available at no extra charge.</p>
+          </div>
+          <div class="menu-stack">
+            <article class="menu-dish">
+              <img src="assets/menu/doordash/Boss%20Burger.jpg" alt="Domo Boss Burger" loading="lazy">
+              <div class="menu-dish__body">
+                <div class="menu-line"><h3>Domo Boss Burger</h3><p class="menu-price">$18</p></div>
+                <p>Premium 6oz burger patty, house burger sauce, tomato, lettuce, American cheese on a toasted Domo brioche bun.</p>
+                <p class="menu-addons">Domo Fried Egg +$3 · smoked bacon +$5 · avocado +$3</p>
+              </div>
+            </article>
+            <article class="menu-dish">
+              <img src="assets/menu/doordash/Kimchi%20Katsu.jpg" alt="Kimchi Katsu Sandwich" loading="lazy">
+              <div class="menu-dish__body">
+                <div class="menu-line"><h3>Kimchi Katsu Sandwich</h3><p class="menu-price">$19</p></div>
+                <p>Crispy chicken katsu tossed in Korean sauce, kimchi, yuzu coleslaw, scallions, sesame, yum yum sauce on a Domo brioche bun.</p>
+                <p class="menu-addons">Domo Fried Egg +$3 · smoked bacon +$5 · avocado +$3</p>
+              </div>
+            </article>
+            <article class="menu-dish menu-dish--text">
+              <div class="menu-dish__body">
+                <div class="menu-line"><div><div class="menu-card__tag menu-tag">Veggie</div><h3>Domo Malibu Burger</h3></div><p class="menu-price">$16</p></div>
+                <p>Veggie patty melted with sharp pepper jack, avocado, iceberg lettuce, ripe tomato, crunchy red onion and spicy mayo on a Domo brioche bun.</p>
+                <p class="menu-addons">Domo Fried Egg +$3 · extra avocado +$3</p>
+              </div>
+            </article>
+          </div>
+        </div>
+
+        <div class="menu-group">
+          <div class="menu-jr">
+            <h3>Domo Jr.</h3>
+            <p class="menu-jr__note">For all ages · includes waffle fries</p>
+            <div class="menu-jr__grid">
+              <article class="menu-jr__item">
+                <img src="assets/menu/doordash/Domo%20Junior%20Nuggets.jpg" alt="Chicken Nuggets" loading="lazy">
+                <div class="menu-jr__copy"><div class="menu-line"><h3>Chicken Nuggets</h3><p class="menu-price">$11</p></div></div>
+              </article>
+              <article class="menu-jr__item">
+                <img src="assets/menu/doordash/Domo%20Junior%20Cheeseburger.jpg" alt="Domo Cheeseburger" loading="lazy">
+                <div class="menu-jr__copy"><div class="menu-line"><h3>Domo Cheeseburger</h3><p class="menu-price">$11</p></div></div>
+              </article>
+              <article class="menu-jr__item">
+                <div class="menu-jr__copy"><div class="menu-line"><h3>Mac &amp; Cheese</h3><p class="menu-price">$11</p></div></div>
+              </article>
+            </div>
+          </div>
+        </div>
+
+        <div class="menu-group">
+          <div class="menu-group__head"><h3>Plates</h3></div>
+          <div class="menu-stack">
+            <article class="menu-dish">
+              <img src="assets/menu/doordash/Domo%20Moco.jpg" alt="Domo Moco" loading="lazy">
+              <div class="menu-dish__body">
+                <div class="menu-line"><h3>Domo Moco</h3><p class="menu-price">$18</p></div>
+                <p>A juicy 6oz beef patty over steamed rice, topped with rich house gravy and a sunny-side-up egg.</p>
+              </div>
+            </article>
+            <article class="menu-dish">
+              <img src="assets/menu/doordash/Katsu%20Curry.jpg" alt="Golden Katsu Curry" loading="lazy">
+              <div class="menu-dish__body">
+                <div class="menu-line"><div><div class="menu-card__tag menu-tag">Chef's Pick</div><h3>Golden Katsu Curry</h3></div><p class="menu-price">$20</p></div>
+                <p>Chicken Katsu, signature Japanese curry, jasmine rice, and Domo fried egg.</p>
+              </div>
+            </article>
+            <article class="menu-dish">
+              <img src="assets/menu/doordash/Crispy%20Loaded%20Fries.jpg" alt="Crispy Chicken Loaded Fries" loading="lazy">
+              <div class="menu-dish__body">
+                <div class="menu-line"><h3>Crispy Chicken Loaded Fries</h3><p class="menu-price">$18</p></div>
+                <p>Crispy chicken chunks in gochujang over furikake waffle fries, yum yum sauce, scallions, sesame seeds.</p>
+              </div>
+            </article>
+          </div>
+        </div>
+
+        <div class="menu-group">
+          <div class="menu-group__head"><h3>À La Carte</h3></div>
+          <article class="menu-dish">
+            <img src="assets/domoween/lto/bites-back-gochujang.jpg" alt="Domo Cauliflower Bites" loading="lazy">
+            <div class="menu-dish__body">
+              <div class="menu-line"><div><div class="menu-card__tag menu-tag">Featured</div><h3>Domo Cauliflower Bites</h3></div><p class="menu-price">$8</p></div>
+              <p>Crispy breaded cauliflower bites tossed in a sweet and spicy gochujang or buffalo sauce.</p>
+            </div>
+          </article>
+          <div class="menu-simple">
+            <div><span>Waffle Fries</span><p class="menu-price">$5</p></div>
+            <div><span>Sweet Potato Fries</span><p class="menu-price">$6</p></div>
+            <div><span>Domo-Style Fries</span><p class="menu-price">$7</p></div>
+            <div><span>Curry Mac &amp; Cheese</span><p class="menu-price">$8</p></div>
+            <div><span>Chicken Katsu</span><p class="menu-price">$8</p></div>
+            <div><span>Mac &amp; Cheese</span><p class="menu-price">$8</p></div>
+          </div>
+        </div>
+
+        <div class="menu-group">
+          <div class="menu-group__head"><h3>Sauces</h3></div>
+          <ul class="menu-sauces">
+            <li>Ranch</li>
+            <li>Sriracha</li>
+            <li>Chili Crisp</li>
+            <li>Yum Yum Sauce</li>
+            <li>Spicy Mayo</li>
+          </ul>
+        </div>
+
         <div class="menu-gallery-heading">
-          <div class="eyebrow">The full lineup</div>
-          <h3>Every plate, sip, and sweet.</h3>
+          <div class="eyebrow">Sips and sweets</div>
+          <h3>Drinks and desserts.</h3>
         </div>
-        <div class="menu-gallery" aria-label="Menu photos">
-          <figure class="menu-shot"><img src="assets/menu/doordash/Boss%20Burger.jpg" alt="Boss Burger" loading="lazy"><figcaption>Boss Burger</figcaption></figure>
+        <div class="menu-grid menu-grid--single">
+          <article class="menu-card"><img src="assets/menu/doordash/Strawberry%20Matcha.jpg" alt="Strawberry Matcha" loading="lazy"><div class="menu-card__copy"><div class="menu-card__tag">Sip happy</div><h3>Sweet Sips</h3><p>Bright, refreshing, and photo-ready.</p></div></article>
+        </div>
+        <div class="menu-gallery" aria-label="Drinks and desserts">
           <figure class="menu-shot"><img src="assets/menu/doordash/Churro%20Fries.jpg" alt="Churro Fries" loading="lazy"><figcaption>Churro Fries</figcaption></figure>
-          <figure class="menu-shot"><img src="assets/menu/doordash/Crispy%20Loaded%20Fries.jpg" alt="Crispy Loaded Fries" loading="lazy"><figcaption>Crispy Loaded Fries</figcaption></figure>
-          <figure class="menu-shot"><img src="assets/menu/doordash/Curry%20Mac%20%26%20Cheese.jpg" alt="Curry Mac &amp; Cheese" loading="lazy"><figcaption>Curry Mac &amp; Cheese</figcaption></figure>
-          <figure class="menu-shot"><img src="assets/menu/doordash/Domo%20Junior%20Cheeseburger.jpg" alt="Domo Junior Cheeseburger" loading="lazy"><figcaption>Domo Junior Cheeseburger</figcaption></figure>
-          <figure class="menu-shot"><img src="assets/menu/doordash/Domo%20Junior%20Nuggets.jpg" alt="Domo Junior Nuggets" loading="lazy"><figcaption>Domo Junior Nuggets</figcaption></figure>
-          <figure class="menu-shot"><img src="assets/menu/doordash/Domo%20Moco.jpg" alt="Domo Moco" loading="lazy"><figcaption>Domo Moco</figcaption></figure>
           <figure class="menu-shot"><img src="assets/menu/doordash/Domo%20Palmer.jpg" alt="Domo Palmer" loading="lazy"><figcaption>Domo Palmer</figcaption></figure>
-          <figure class="menu-shot"><img src="assets/menu/doordash/Domo%20Style%20Fries.jpg" alt="Domo Style Fries" loading="lazy"><figcaption>Domo Style Fries</figcaption></figure>
           <figure class="menu-shot"><img src="assets/menu/doordash/Ice%20Cookie%20Coffee.jpg" alt="Ice Cookie Coffee" loading="lazy"><figcaption>Ice Cookie Coffee</figcaption></figure>
-          <figure class="menu-shot"><img src="assets/menu/doordash/Katsu%20Curry.jpg" alt="Katsu Curry" loading="lazy"><figcaption>Katsu Curry</figcaption></figure>
-          <figure class="menu-shot"><img src="assets/menu/doordash/Kimchi%20Katsu.jpg" alt="Kimchi Katsu" loading="lazy"><figcaption>Kimchi Katsu</figcaption></figure>
           <figure class="menu-shot"><img src="assets/menu/doordash/Mango%20Lemonade.jpg" alt="Mango Lemonade" loading="lazy"><figcaption>Mango Lemonade</figcaption></figure>
           <figure class="menu-shot"><img src="assets/menu/doordash/Milo%20Dinosaur.jpg" alt="Milo Dinosaur" loading="lazy"><figcaption>Milo Dinosaur</figcaption></figure>
-          <figure class="menu-shot"><img src="assets/menu/doordash/Smash%20Burger.jpg" alt="Smash Burger" loading="lazy"><figcaption>Smash Burger</figcaption></figure>
           <figure class="menu-shot"><img src="assets/menu/doordash/Strawberry%20Matcha.jpg" alt="Strawberry Matcha" loading="lazy"><figcaption>Strawberry Matcha</figcaption></figure>
           <figure class="menu-shot"><img src="assets/menu/doordash/Strawberry%20Refresher.jpg" alt="Strawberry Refresher" loading="lazy"><figcaption>Strawberry Refresher</figcaption></figure>
           <figure class="menu-shot"><img src="assets/menu/doordash/Tiramisu.jpg" alt="Tiramisu" loading="lazy"><figcaption>Tiramisu</figcaption></figure>
-          <figure class="menu-shot"><img src="assets/menu/doordash/Umami%20Pasta.jpg" alt="Umami Pasta" loading="lazy"><figcaption>Umami Pasta</figcaption></figure>
-          <figure class="menu-shot"><img src="assets/menu/doordash/Yakisoba.jpg" alt="Yakisoba" loading="lazy"><figcaption>Yakisoba</figcaption></figure>
         </div>
         <div class="menu-footer"><a class="button" href="#domo-hour">Domo Hour menu</a><a class="button button--outline" href="mailto:info@domokuncafe.com?subject=Menu%20question">Ask about the menu <span aria-hidden="true">→</span></a></div>
       </div>

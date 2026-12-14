@@ -38,14 +38,6 @@ window.DOMOWEEN_DATA = {
     groups: [
       {
         tag: "Limited time",
-        name: "Domo\u2019s Monster Burger",
-        description: "Two wagyu smash patties, American cheese, bacon, spicy mayo, and crispy onions on a seasonal red brioche bun.",
-        photos: [
-          { src: "/assets/domoween/lto/monster-burger-onions.jpg", alt: "The Monster Burger", caption: "The Monster Burger" }
-        ]
-      },
-      {
-        tag: "Limited time",
         name: "Domo Bites Back",
         description: "Crispy breaded cauliflower bites tossed in your choice of sauce.",
         list: ["Sweet and Spicy Gochujang", "House Buffalo"],
