@@ -814,6 +814,37 @@
     .holiday-hours .hours span { min-width: 0; }
     .holiday-hours .hours strong { flex-shrink: 0; white-space: nowrap; }
     html.hh-done [data-holiday-hours] { display: none !important; }
+    /* 12 Days of Domo, Dec 13–24, 2026. html.twelve-off hides the section and its links. */
+    html.twelve-off [data-twelve] { display: none !important; }
+    .twelve { background: var(--cream-deep); padding: 0 0 3.2rem; }
+    .twelve__banner { background: #4A250D; color: #F9EBDD; padding: 2.3rem 0 1.7rem; }
+    .twelve__intro { max-width: 42rem; }
+    .twelve__intro .eyebrow { color: #FFD98B; }
+    .twelve h2 { color: #fff; font-size: clamp(2.6rem, 6vw, 4.4rem); margin-bottom: .6rem; }
+    .twelve__lede { color: #F9EBDD; font-size: 1.05rem; margin-bottom: 0; }
+    .twelve__grid { display: grid; gap: .8rem; grid-template-columns: repeat(4, minmax(0, 1fr)); list-style: none; margin: -1.15rem 0 1.2rem; padding: 0; }
+    .twelve__day { background: #fff; border: 2px solid rgba(204,34,34,.16); border-radius: 1.1rem; box-shadow: 0 10px 24px rgba(74,37,13,.08); color: var(--ink); display: flex; flex-direction: column; min-height: 100%; padding: .9rem .95rem 1rem; }
+    .twelve__meta { align-items: center; color: var(--red); display: flex; flex-wrap: wrap; font-size: .78rem; font-weight: 700; gap: .35rem .5rem; letter-spacing: .04em; margin: 0 0 .35rem; text-transform: uppercase; }
+    .twelve__day h3 { font-family: var(--body); font-size: 1.05rem; font-weight: 700; letter-spacing: 0; line-height: 1.25; margin: 0 0 .35rem; }
+    .twelve__day p:last-child { color: #694d3b; font-size: .92rem; margin: 0; }
+    .twelve__hours-note { color: #8B4513; font-size: .82rem; margin: .2rem 0 0; }
+    .twelve__badge, .twelve__done { border-radius: 999px; display: none; letter-spacing: .08em; line-height: 1; padding: .2rem .45rem; }
+    .twelve__day.is-today { background: #FFD98B; border-color: #CC2222; box-shadow: 0 0 0 3px rgba(204,34,34,.18); }
+    .twelve__day.is-today .twelve__badge { background: #CC2222; color: #fff; display: inline-block; }
+    .twelve__day.is-past { opacity: .62; }
+    .twelve__day.is-past .twelve__done { background: #F5E6D7; color: #4A250D; display: inline-block; }
+    .twelve__foot { color: #694d3b; margin: 0; max-width: 42rem; }
+    .twelve__close { color: var(--ink); font-size: 1.05rem; margin: .2rem 0 .7rem; }
+    .twelve__where { font-weight: 700; margin: 0 0 .35rem; }
+    .twelve__where a { color: var(--red); }
+    .twelve__hours { color: #694d3b; font-size: .92rem; margin: 0; }
+    @media (max-width: 980px) { .twelve__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 700px) {
+      .twelve__banner { padding-top: 1.8rem; }
+      .twelve__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .twelve__day { padding: .8rem .75rem .9rem; }
+      .twelve__day h3 { font-size: .98rem; }
+    }
     html.hh-past-2026-12-22 [data-holiday="2026-12-22"],
     html.hh-past-2026-12-24 [data-holiday="2026-12-24"],
     html.hh-past-2026-12-25 [data-holiday="2026-12-25"],
@@ -838,6 +869,44 @@
       if (today > '2027-01-01') root.classList.add('hh-done');
     })();
   </script>
+  <script>
+    /* 12 Days of Domo: show Dec 13–24, 2026 in Pacific time. Preview with ?twelve=YYYY-MM-DD. */
+    (function () {
+      var START = '2026-12-13';
+      var END = '2026-12-24';
+      function pacificDay(now) {
+        var parts = {};
+        try {
+          new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now).forEach(function (p) { parts[p.type] = p.value; });
+          return parts.year + '-' + parts.month + '-' + parts.day;
+        } catch (e) {
+          var d = new Date(now.getTime() - 8 * 3600e3);
+          return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2);
+        }
+      }
+      var today = pacificDay(new Date());
+      try {
+        var preview = new URLSearchParams(location.search).get('twelve');
+        if (preview && /^\d{4}-\d{2}-\d{2}$/.test(preview)) today = preview;
+      } catch (e) {}
+      var root = document.documentElement;
+      root.setAttribute('data-twelve-today', today);
+      if (today < START || today > END) root.classList.add('twelve-off');
+      function mark() {
+        document.querySelectorAll('[data-twelve-day]').forEach(function (card) {
+          var day = card.getAttribute('data-twelve-day');
+          var past = day < today;
+          var current = day === today;
+          card.classList.toggle('is-past', past);
+          card.classList.toggle('is-today', current);
+          if (current) card.setAttribute('aria-current', 'date');
+          else card.removeAttribute('aria-current');
+        });
+      }
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mark);
+      else mark();
+    })();
+  </script>
   <link rel="stylesheet" href="/domo-hour/domo-hour.css">
   <script src="/domo-hour/domo-hour-data.js" defer></script>
   <script src="/domo-hour/domo-hour.js" defer></script>
@@ -855,7 +924,7 @@
     <a class="brand" href="#top" aria-label="Domo Cafe home"><img src="domo-cafe-logo-transparent.png" alt="Domo Cafe"></a>
     <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open menu">☰</button>
     <nav class="site-nav" id="site-nav" aria-label="Main navigation">
-      <a class="nav-hl nav-priority" href="#domo-hour">Domo Hour</a><a class="nav-priority" href="/events/">Events</a><a class="nav-priority" href="/reservations/">Reservations</a><a href="/shop/">Shop</a><a href="#menu">Menu</a><a href="#story">Our Story</a><a href="#visit">Visit</a><!-- Community nav hidden until hub is ready --><a href="#faq">FAQ</a>
+      <a class="nav-hl nav-priority" href="#domo-hour">Domo Hour</a><a class="nav-priority" data-twelve href="#twelve-days">12 Days</a><a class="nav-priority" href="/events/">Events</a><a class="nav-priority" href="/reservations/">Reservations</a><a href="/shop/">Shop</a><a href="#menu">Menu</a><a href="#story">Our Story</a><a href="#visit">Visit</a><!-- Community nav hidden until hub is ready --><a href="#faq">FAQ</a>
       <a class="button button--nav" href="https://www.toasttab.com/domo-cafe-8340-la-palma-avenue/" target="_blank" rel="noopener">Order Now</a>
       <!-- Join CHOMPS still hidden until launch -->
     </nav>
@@ -894,7 +963,7 @@
           <p class="hero__walkin">Walk right in. Tables are open. No reservation needed. Come say hi to Domo!</p>
           <h1>Come for the <span>good vibes.</span></h1>
           <p class="hero__lede">Japanese-inspired comfort food, Domo-sized joy, and a place to make your next favorite memory.</p>
-          <div class="hero__actions"><a class="button" href="#visit">Walk right in</a><a class="button button--light" href="https://www.toasttab.com/domo-cafe-8340-la-palma-avenue/" target="_blank" rel="noopener">Order Now</a><a class="button button--outline" href="#menu">Explore the menu</a><a class="button button--outline" href="https://tables.toasttab.com/restaurants/48703a4e-b67b-4229-92a8-8dddd4775b18/findTime" target="_blank" rel="noopener noreferrer">Planning a group? Reserve <span class="sr-only">on Toast. Optional. Books a future time.</span><span aria-hidden="true">↗</span></a><button class="button button--outline" type="button" id="rsvpBtn">Stay Updated</button></div>
+          <div class="hero__actions"><a class="button" href="#visit">Walk right in</a><a class="button button--light" data-twelve href="#twelve-days">12 Days of Domo</a><a class="button button--light" href="https://www.toasttab.com/domo-cafe-8340-la-palma-avenue/" target="_blank" rel="noopener">Order Now</a><a class="button button--outline" href="#menu">Explore the menu</a><a class="button button--outline" href="https://tables.toasttab.com/restaurants/48703a4e-b67b-4229-92a8-8dddd4775b18/findTime" target="_blank" rel="noopener noreferrer">Planning a group? Reserve <span class="sr-only">on Toast. Optional. Books a future time.</span><span aria-hidden="true">↗</span></a><button class="button button--outline" type="button" id="rsvpBtn">Stay Updated</button></div>
           <div class="hero__address">8340 La Palma Ave, Unit R · Buena Park, CA 90620</div>
         </div>
         <img class="hero__mascot" src="assets/sydney/mascots/mascot-jumping.png" alt="Domo mascot jumping with joy">
@@ -906,6 +975,37 @@
       </div>
     </section>
     <div class="awning" aria-hidden="true"></div>
+
+    <section class="twelve" id="twelve-days" data-twelve aria-labelledby="twelve-heading">
+      <div class="twelve__banner">
+        <div class="container twelve__intro">
+          <p class="eyebrow">Domo Cafe · through Dec 24</p>
+          <h2 id="twelve-heading">12 Days of Domo</h2>
+          <p class="twelve__lede">12 Days of Domo is officially here. We saw how much you loved Free Domo Hot Chocolate, so we're spreading the holiday cheer through Dec 24: free goodies, themed days, and lots of Santa Domo spirit.</p>
+        </div>
+      </div>
+      <div class="container">
+        <ol class="twelve__grid">
+          <li class="twelve__day" data-twelve-day="2026-12-13"><p class="twelve__meta"><time datetime="2026-12-13">Sun, Dec 13</time> <span class="twelve__badge">Today</span> <span class="twelve__done">Done</span></p><h3>National Cocoa Day</h3><p>Free Domo Hot Chocolate</p></li>
+          <li class="twelve__day" data-twelve-day="2026-12-14"><p class="twelve__meta"><time datetime="2026-12-14">Mon, Dec 14</time> <span class="twelve__badge">Today</span> <span class="twelve__done">Done</span></p><h3>Double the Domo</h3><p>BOGO Drinks</p></li>
+          <li class="twelve__day" data-twelve-day="2026-12-15"><p class="twelve__meta"><time datetime="2026-12-15">Tue, Dec 15</time> <span class="twelve__badge">Today</span> <span class="twelve__done">Done</span></p><h3>Little Domo's Day</h3><p>Kids Eat Free</p></li>
+          <li class="twelve__day" data-twelve-day="2026-12-16"><p class="twelve__meta"><time datetime="2026-12-16">Wed, Dec 16</time> <span class="twelve__badge">Today</span> <span class="twelve__done">Done</span></p><h3>Domo's School of Savings</h3><p>20% off food and drinks with a student ID</p></li>
+          <li class="twelve__day" data-twelve-day="2026-12-17"><p class="twelve__meta"><time datetime="2026-12-17">Thu, Dec 17</time> <span class="twelve__badge">Today</span> <span class="twelve__done">Done</span></p><h3>Domo's Gift of Giving</h3><p>Mystery gift bundles and a $20 gift certificate</p></li>
+          <li class="twelve__day" data-twelve-day="2026-12-18"><p class="twelve__meta"><time datetime="2026-12-18">Fri, Dec 18</time> <span class="twelve__badge">Today</span> <span class="twelve__done">Done</span></p><h3>Santa Domo Is Coming to Town</h3><p>Come say hi to Santa Domo.</p></li>
+          <li class="twelve__day" data-twelve-day="2026-12-19"><p class="twelve__meta"><time datetime="2026-12-19">Sat, Dec 19</time> <span class="twelve__badge">Today</span> <span class="twelve__done">Done</span></p><h3>A Merry Domo Breakfast</h3><p>Breakfast special</p></li>
+          <li class="twelve__day" data-twelve-day="2026-12-20"><p class="twelve__meta"><time datetime="2026-12-20">Sun, Dec 20</time> <span class="twelve__badge">Today</span> <span class="twelve__done">Done</span></p><h3>Domo's Treat on Us</h3><p>Complimentary dessert with two entrees</p></li>
+          <li class="twelve__day" data-twelve-day="2026-12-21"><p class="twelve__meta"><time datetime="2026-12-21">Mon, Dec 21</time> <span class="twelve__badge">Today</span> <span class="twelve__done">Done</span></p><h3>Merry Matcha Monday</h3><p>20% off all matcha drinks</p></li>
+          <li class="twelve__day" data-twelve-day="2026-12-22"><p class="twelve__meta"><time datetime="2026-12-22">Tue, Dec 22</time> <span class="twelve__badge">Today</span> <span class="twelve__done">Done</span></p><h3>Domo's Golden Birthday</h3><p>Celebrate with Domo.</p><p class="twelve__hours-note">Public hours Noon – 6pm</p></li>
+          <li class="twelve__day" data-twelve-day="2026-12-23"><p class="twelve__meta"><time datetime="2026-12-23">Wed, Dec 23</time> <span class="twelve__badge">Today</span> <span class="twelve__done">Done</span></p><h3>Letters to Domo Claus</h3><p>Leave a letter for Domo Claus.</p></li>
+          <li class="twelve__day" data-twelve-day="2026-12-24"><p class="twelve__meta"><time datetime="2026-12-24">Thu, Dec 24</time> <span class="twelve__badge">Today</span> <span class="twelve__done">Done</span></p><h3>Domo's Wheel of Christmas Wonders</h3><p>Give the wheel a spin.</p><p class="twelve__hours-note">Open 11am – 5pm</p></li>
+        </ol>
+        <div class="twelve__foot">
+          <p class="twelve__close">Because the best Christmas memories are made with a little Domo magic. Save this, share it with your fellow Domo lovers, and celebrate the holidays with us.</p>
+          <p class="twelve__where"><a href="https://maps.google.com/?q=8340+La+Palma+Ave,+Unit+R,+Buena+Park,+CA+90620" target="_blank" rel="noopener">8340 La Palma Ave, Unit R, Buena Park, CA 90620</a></p>
+          <p class="twelve__hours">Tue, Dec 22 public hours are Noon – 6pm for private events. Thu, Dec 24 is 11am – 5pm. Fri, Dec 25 is closed.</p>
+        </div>
+      </div>
+    </section>
 
     <section class="delivery-band" id="delivery" aria-label="Online ordering">
       <div class="container delivery-band__inner">
