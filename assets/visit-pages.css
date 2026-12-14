@@ -3,6 +3,8 @@
 .vp-hero h1 { font-size: clamp(2.6rem, 6vw, 4.4rem); margin: .25rem 0 .7rem; }
 .vp-lede { color: #694d3b; font-size: 1.08rem; max-width: 40rem; }
 .vp-actions { display: flex; flex-wrap: wrap; gap: .7rem; margin-top: 1.4rem; }
+.vp-aside { color: #694d3b; margin: 1rem 0 0; }
+.vp-aside a { color: var(--red); font-weight: 700; }
 .vp-body { padding: 2.2rem 0 4.5rem; }
 .vp-card { background: #fff; border-radius: var(--round); box-shadow: var(--shadow); max-width: 46rem; padding: clamp(1.2rem, 3vw, 2rem); }
 .vp-card h2 { font-size: clamp(1.7rem, 3vw, 2.3rem); margin-bottom: .7rem; }

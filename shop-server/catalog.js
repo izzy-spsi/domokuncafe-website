@@ -8,12 +8,12 @@ const SHIP_FLAT_CENTS = 495;
 const SHIP_FREE_MIN_QTY = 2;
 const CAFE_INITIAL = 50;
 const HOME_INITIAL = 50;
-const PICKUP_ADDRESS = '8340 La Palma Ave Ste R, Buena Park, CA 90620';
+const PICKUP_ADDRESS = '8340 La Palma Ave, Unit R, Buena Park, CA 90620';
 // Stripe address for cafe pickup orders. Stripe Tax uses it as the tax location
 // (the goods change hands at the cafe), and it is also the Stripe Tax head office.
 const CAFE_TAX_ADDRESS = {
   line1: '8340 La Palma Ave',
-  line2: 'Ste R',
+  line2: 'Unit R',
   city: 'Buena Park',
   state: 'CA',
   postal_code: '90620',

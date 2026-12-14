@@ -1,4 +1,4 @@
-/* Permanent reservations announcement and mobile reserve bar. */
+/* Walk-in message. Reservations stay available as an optional link. */
 html.reserve-banner-dismissed [data-reserve-banner] { display: none !important; }
 
 .rsv-new {
@@ -26,12 +26,11 @@ html.reserve-banner-dismissed [data-reserve-banner] { display: none !important; 
   border-radius: 999px;
   font-size: .78rem;
   font-weight: 700;
-  letter-spacing: .04em;
-  min-height: 2.75rem;
+  letter-spacing: .01em;
+  min-height: 2.5rem;
   padding: .5rem .95rem;
   text-align: center;
   text-decoration: none;
-  text-transform: uppercase;
 }
 .rsv-banner__primary { background: #fff; color: #CC2222; }
 .rsv-banner__primary:hover,
@@ -63,13 +62,22 @@ html.reserve-banner-dismissed [data-reserve-banner] { display: none !important; 
 .site-nav a.nav-reserve[aria-current="page"] { background: var(--red-dark, #971919); color: #fff; }
 
 .rsv-dock { display: none; }
+.rsv-dock__note {
+  color: #4A250D;
+  font-size: .78rem;
+  font-weight: 700;
+  grid-column: 1 / -1;
+  line-height: 1.3;
+  margin: 0;
+  text-align: center;
+}
 
 @media (max-width: 850px) {
   .rsv-banner { position: relative; }
-  .rsv-banner__inner { align-items: stretch; flex-direction: column; padding-right: 2.4rem; }
-  .rsv-banner__actions { width: 100%; }
+  .rsv-banner__inner { align-items: flex-start; flex-direction: column; padding-right: 2.4rem; }
+  .rsv-banner__actions { width: auto; }
   .rsv-banner__primary,
-  .rsv-banner__secondary { flex: 1 1 8rem; }
+  .rsv-banner__secondary { flex: 0 1 auto; }
   .rsv-banner__dismiss { position: absolute; right: .2rem; top: .15rem; }
   .rsv-dock {
     background: rgba(253,246,238,.97);
@@ -102,9 +110,9 @@ html.reserve-banner-dismissed [data-reserve-banner] { display: none !important; 
   .rsv-dock__secondary { background: #fff; border: 2px solid #CC2222; color: #CC2222; }
   .rsv-dock__secondary:hover,
   .rsv-dock__secondary:focus-visible { background: #FDF6EE; outline: 2px solid #4A250D; outline-offset: 2px; }
-  body { padding-bottom: calc(4.4rem + env(safe-area-inset-bottom)); }
+  body { padding-bottom: calc(6.1rem + env(safe-area-inset-bottom)); }
 }
 
 @media (max-width: 420px) {
-  .rsv-banner__actions { align-items: stretch; flex-direction: column; }
+  .rsv-banner__secondary { font-size: .78rem; }
 }

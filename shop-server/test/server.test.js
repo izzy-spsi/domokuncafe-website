@@ -116,7 +116,7 @@ test('shipping is 4.95 for one set, free for two, free for pickup, and US-only',
     });
     assert.equal(pickup.status, 200);
     assert.equal(created[2].shipping_options[0].shipping_rate_data.fixed_amount.amount, 0);
-    assert.match(created[2].shipping_options[0].shipping_rate_data.display_name, /8340 La Palma Ave Ste R/);
+    assert.match(created[2].shipping_options[0].shipping_rate_data.display_name, /8340 La Palma Ave, Unit R/);
     assert.equal(created[2].metadata.location, 'cafe');
     // Pickup is taxed at the cafe: a Customer shipped to the cafe, no address form.
     assert.equal(customers.length, 1);

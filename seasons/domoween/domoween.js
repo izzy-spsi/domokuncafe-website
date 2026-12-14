@@ -94,7 +94,7 @@
               '<button type="button" class="button dw-button" data-dw-rsvp>Stay Updated</button>' +
             '</div>' +
             '<p class="dw-hero__links"><a href="/domoween/">All about Domoween <span aria-hidden="true">→</span></a></p>' +
-            '<p class="dw-hero__address">8340 La Palma Ave · Buena Park, CA 90620</p>' +
+            '<p class="dw-hero__address">8340 La Palma Ave, Unit R · Buena Park, CA 90620</p>' +
           '</div>' +
           '<div class="dw-hero__art">' +
             deco('spider', 'dw-spider') +

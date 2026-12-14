@@ -1,6 +1,6 @@
-/* Hides the reservations banner after the guest dismisses it. The choice stays in this browser. */
+/* Hides the walk-in banner after the guest dismisses it. The choice stays in this browser. */
 (function () {
-  var KEY = 'domo-reserve-banner-dismissed';
+  var KEY = 'domo-walkin-banner-dismissed';
   try {
     if (localStorage.getItem(KEY) === '1') document.documentElement.classList.add('reserve-banner-dismissed');
   } catch (e) {}
