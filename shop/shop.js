@@ -165,11 +165,6 @@
     var id = selectedVariant();
     var item = variant(id);
     var row = stockFor(id);
-    var photo = document.getElementById('product-photo');
-    if (photo && item) {
-      photo.src = item.image;
-      photo.alt = item.alt;
-    }
     var low = document.querySelector('[data-badge-low]');
     var sold = document.querySelector('[data-badge-sold]');
     var add = document.getElementById('add-to-cart');
@@ -201,7 +196,31 @@
     }
   }
 
+  function showGalleryPhoto(button) {
+    var photo = document.getElementById('product-photo');
+    var source = document.getElementById('product-photo-webp');
+    if (!photo || !button) return;
+    var full = button.getAttribute('data-full');
+    var card = button.getAttribute('data-card');
+    var fullWebp = button.getAttribute('data-full-webp');
+    var cardWebp = button.getAttribute('data-card-webp');
+    photo.src = full;
+    photo.alt = button.getAttribute('data-alt') || '';
+    if (card && full) photo.srcset = card + ' 800w, ' + full + ' 1600w';
+    if (source && cardWebp && fullWebp) source.srcset = cardWebp + ' 800w, ' + fullWebp + ' 1600w';
+    document.querySelectorAll('.product-gallery__btn').forEach(function (btn) {
+      btn.setAttribute('aria-pressed', btn === button ? 'true' : 'false');
+    });
+  }
+
+  function bindGallery() {
+    document.querySelectorAll('.product-gallery__btn').forEach(function (button) {
+      button.addEventListener('click', function () { showGalleryPhoto(button); });
+    });
+  }
+
   function bindProduct() {
+    bindGallery();
     document.querySelectorAll('input[name="variant"]').forEach(function (input) {
       input.addEventListener('change', paintProduct);
     });

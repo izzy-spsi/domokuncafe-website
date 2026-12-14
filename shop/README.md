@@ -16,13 +16,14 @@ On `shop.domokuncafe.com` the same process serves these pages. `/` redirects to 
 
 ## Product photos
 
-Photos are not in yet. These files are labeled placeholders. Replace the files in place and keep the names:
+Hailey’s photos of both keychains together (edited by Liz) are cropped to a centered square. Colors are unchanged. Each view has a 1600px JPEG and WebP for the product gallery, and an 800px pair for cards and thumbnails.
 
-| Path | What the real photo should show |
+| Files | Photo |
 | --- | --- |
-| `/shop/img/keychain-pink.jpg` | Pink classic: 4 classic Domo keycaps on a white strip, pink caps, in a clear bag with a red and white “Domo Cafe Keycap Keychains” header card |
-| `/shop/img/keychain-white-chef.jpg` | White Chef: 3 chef-hat Domo keycaps plus 1 Domo Cafe logo keycap, in a clear bag with the same header card |
+| `keycap-keychains-side-by-side.jpg` / `.webp` and `-card` | Main image. White chef and pink classic standing side by side (DSC01716). |
+| `keycap-keychains-diagonal.jpg` / `.webp` and `-card` | Both keychains laid diagonally (DSC01694). |
+| `keycap-keychains-stacked.jpg` / `.webp` and `-card` | Pink classic above the white chef (DSC01710). |
 
-Use JPEG, about 1200×900. The pages also print a “Placeholder photo” label. Remove that label in `shop/index.html` and `shop/keycap-keychains/index.html` (the `photo-note` elements) when the real photos land.
+The shop listing shows the side-by-side and diagonal shots. The product page gallery includes all three. Every photo shows both sets, so Pink classic and White Chef share the same cart thumbnail.
 
 `shop/config.js` is the public API origin. Leave it empty for same-origin local runs. On GitHub Pages, set it to the Railway shop origin. It is not a secret. Stripe keys never go in this file.
