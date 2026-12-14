@@ -21,6 +21,7 @@ const express = require('express');
 const { Inventory } = require('./inventory');
 const { NotifyList } = require('./notify');
 const { snapshotFromSession, financialsFromPaymentIntent, exportRow } = require('./orders');
+const { buildOrderMessages, reservationWithSession, sendViaResend } = require('./order-email');
 const { createAdminRouter } = require('./admin');
 const {
   PRICE_CENTS,
@@ -228,6 +229,19 @@ function createApp(options = {}) {
     ? options.stripe
     : (process.env.STRIPE_SECRET_KEY ? require('stripe')(process.env.STRIPE_SECRET_KEY) : null);
   const adminToken = options.adminToken != null ? options.adminToken : (process.env.ADMIN_TOKEN || '');
+  const orderEmailFrom = options.orderEmailFrom != null
+    ? options.orderEmailFrom
+    : (process.env.ORDER_EMAIL_FROM || 'Domo Cafe <onboarding@resend.dev>');
+  const orderAlertTo = options.orderAlertTo != null
+    ? options.orderAlertTo
+    : (process.env.ORDER_ALERT_TO || 'managers@domokuncafe.com');
+  const resendApiKey = options.resendApiKey != null
+    ? options.resendApiKey
+    : (process.env.RESEND_API_KEY || '');
+  const sendOrderMail = options.sendOrderMail || ((payload) => sendViaResend(Object.assign({
+    apiKey: resendApiKey,
+    from: orderEmailFrom,
+  }, payload)));
 
   const cartChains = new Map();
   const app = express();
@@ -609,6 +623,8 @@ function createApp(options = {}) {
       } catch (error) {
         console.error('Order snapshot failed', reservationId, error.message);
       }
+      const emailable = result.fulfilled || result.duplicate || (result.noop && result.status === 'fulfilled');
+      if (emailable) await notifyPaidOrder(reservationId, object);
       return;
     }
     if (event.type === 'checkout.session.expired' || event.type === 'checkout.session.async_payment_failed') {
@@ -632,6 +648,37 @@ function createApp(options = {}) {
         eventId: event.id,
       });
       if (result.missing) throw new Error('Reservation missing for refund');
+    }
+  }
+
+  async function notifyPaidOrder(reservationId, session) {
+    const canSend = Boolean(options.sendOrderMail) || Boolean(resendApiKey);
+    if (!canSend) {
+      console.error('Order email skipped: set RESEND_API_KEY on the shop server.');
+      return;
+    }
+    let claim;
+    try {
+      claim = await inventory.claimOrderEmail(reservationId, session && session.id);
+    } catch (error) {
+      console.error('Order email claim failed', reservationId, error.message);
+      return;
+    }
+    if (!claim || !claim.claimed) return;
+    try {
+      const reservation = reservationWithSession(inventory.get(reservationId), session);
+      if (!reservation) return;
+      const messages = buildOrderMessages(reservation, {
+        adminUrl: publicSiteUrl + '/shop/admin/',
+        alertTo: orderAlertTo,
+      });
+      await sendOrderMail({
+        sessionId: claim.sessionId,
+        customer: messages.customer,
+        alert: messages.alert,
+      });
+    } catch (error) {
+      console.error('Order email failed', reservationId, error.message);
     }
   }
 
