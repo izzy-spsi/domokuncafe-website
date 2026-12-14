@@ -19,6 +19,15 @@
 .product-card, .product, .cart-layout, .policy, .confirm {
   margin-top: 1.6rem;
 }
+.catalog-grid {
+  display: grid;
+  gap: 1.2rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 1.6rem;
+}
+.catalog-grid .product-card { margin-top: 0; }
+.catalog-grid .product-card__photos { grid-template-columns: minmax(0, 1fr); }
+.catalog-grid .product-card h2 { font-size: clamp(1.8rem, 3vw, 2.6rem); }
 .product-card {
   background: #fff;
   border-radius: var(--round);
@@ -214,7 +223,7 @@
   .shop-page .footer-grid { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 800px) {
-  .product, .cart-layout, .product-card__photos { grid-template-columns: 1fr; }
+  .product, .cart-layout, .product-card__photos, .catalog-grid { grid-template-columns: 1fr; }
   .cart-line { grid-template-columns: 76px 1fr; }
   .line-total { grid-column: 2; }
 }

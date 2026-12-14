@@ -158,7 +158,8 @@
 
   function selectedVariant() {
     var input = document.querySelector('input[name="variant"]:checked');
-    return input ? input.value : 'pink-classic';
+    if (input) return input.value;
+    return document.body.getAttribute('data-variant') || 'pink-classic';
   }
 
   function paintProduct() {
@@ -327,7 +328,7 @@
     saveCart(cart);
 
     if (!cart.items.length) {
-      root.innerHTML = '<div class="empty"><p>Your cart is empty.</p><a class="button" href="/shop/keycap-keychains/">See the keychains</a></div>';
+      root.innerHTML = '<div class="empty"><p>Your cart is empty.</p><a class="button" href="/shop/">See the keychains</a></div>';
       return;
     }
 
@@ -351,7 +352,7 @@
       : (shipping === 0 ? 'Free' : money(shipping));
     var fulfill = '<fieldset class="fulfill"><legend>How should we hand these off?</legend>' +
       '<label><input type="radio" name="fulfillment" value="ship"' + (cart.fulfillment === 'ship' ? ' checked' : '') + '>' +
-      '<strong>Ship it</strong><small>USPS Ground Advantage, US only. $4.95 for one set, free on two or more. Ships within 2 business days.</small></label>' +
+      '<strong>Ship it</strong><small>USPS Ground Advantage, US only. $4.95 for one set, free on two or more sets, counted together. Ships within 2 business days.</small></label>' +
       '<label><input type="radio" name="fulfillment" value="pickup"' + (cart.fulfillment === 'pickup' ? ' checked' : '') + '>' +
       '<strong>Cafe pickup — free</strong><small>8340 La Palma Ave, Unit R, Buena Park, CA 90620.</small></label></fieldset>';
     root.innerHTML =

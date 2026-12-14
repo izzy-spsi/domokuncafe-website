@@ -168,7 +168,7 @@ test('checkout refuses to oversell and restores stock when Stripe fails', async 
       items: [{ variantId: 'pink-classic', qty: 1 }],
     });
     assert.equal(blocked.status, 409);
-    assert.match(blocked.json.error, /Not enough Pink classic/);
+    assert.match(blocked.json.error, /Not enough Pink Classic/);
     assert.equal(stores.inventory.publicStock().variants['pink-classic'].home, 0);
 
     const tax = await request(server, 'POST', '/api/checkout', {
@@ -517,7 +517,7 @@ test('Host shop.domokuncafe.com serves the shop at / and other hosts stay as the
     assert.equal(checkout.status, 200);
     assert.equal(created[0].success_url, 'https://shop.domokuncafe.com/shop/success/?session_id={CHECKOUT_SESSION_ID}');
     assert.equal(created[0].cancel_url, 'https://shop.domokuncafe.com/shop/cancel/?session_id={CHECKOUT_SESSION_ID}');
-    assert.equal(created[0].line_items[0].price_data.product_data.images[0], 'https://shop.domokuncafe.com/shop/img/keycap-keychains-diagonal.jpg');
+    assert.equal(created[0].line_items[0].price_data.product_data.images[0], 'https://shop.domokuncafe.com/shop/img/keycap-keychain-pink-classic.jpg');
 
     const localShop = await request(server, 'GET', '/shop/', null, { Host: '127.0.0.1' });
     assert.equal(localShop.status, 200);

@@ -177,7 +177,7 @@ Notify-me addresses are only in the notify file. Nothing sends mail yet. Read th
 5. Turn on Stripe Tax (or set `STRIPE_AUTOMATIC_TAX=false`).
 6. Turn on the wallets you want, and Apple Pay’s domain file if you use it.
 7. Set `window.DOMO_SHOP_API_BASE` in `shop/config.js` to the Railway origin before the shop is served from GitHub Pages.
-8. Product photos live in `/shop/img/` (see `shop/README.md`). Checkout uses `keycap-keychains-diagonal.jpg`.
+8. Product photos live in `/shop/img/` (see `shop/README.md`). Checkout uses each variant’s own photo.
 9. Read the draft returns page (`/shop/returns/`) and the privacy page before calling them final. The returns page is marked draft in the UI.
 10. USPS labels are not bought by this server. The checkout line is the customer-facing promise. Buy postage when you pack.
 11. Keep a single replica. Hand-editing `inventory.json` while an order is in flight can race the next write. The first run starts at 50 cafe and 50 home per variant the first time the file is missing. Deleting the file resets stock.

@@ -5,7 +5,7 @@ Online-only guest checkout for merch. Food ordering stays on Toast, DoorDash, an
 Pages:
 
 - `/shop/` catalog
-- `/shop/keycap-keychains/` product
+- `/shop/pink-classic/` and `/shop/white-chef/` products. `/shop/keycap-keychains/` redirects to the shop.
 - `/shop/cart/` cart (stored in this browser)
 - `/shop/success/` and `/shop/cancel/` Stripe return pages
 - `/shop/shipping/`, `/shop/returns/` (draft), `/shop/privacy/`
@@ -20,9 +20,10 @@ Hailey’s photos of both keychains together (edited by Liz) are cropped to a ce
 
 | Files | Photo |
 | --- | --- |
-| `keycap-keychains-diagonal.jpg` / `.webp` and `-card` | Main image. Two separate keychains laid diagonally, white chef and pink classic (DSC01694). |
-| `keycap-keychains-stacked.jpg` / `.webp` and `-card` | Second gallery image. Pink classic above the white chef (DSC01710). |
+| `keycap-keychain-pink-classic.jpg` / `.webp` and `-card` | Pink Classic only, cropped from the diagonal shot (DSC01694). |
+| `keycap-keychain-white-chef.jpg` / `.webp` and `-card` | White Chef only, cropped from the same diagonal shot. |
+| `keycap-keychains-diagonal.jpg` / `.webp` and `-card` | Both keychains together. Secondary photo on each product page. |
 
-The vertical side-by-side photo (DSC01716) is not used. It made the two keychains look connected. The listing and the product gallery show the diagonal shot first and the stacked shot second. Pink classic and White Chef share the diagonal photo as the cart and checkout thumbnail.
+Each card, cart line, and checkout image uses that set’s own photo. The vertical side-by-side shot (DSC01716) is not used.
 
 `shop/config.js` is the public API origin. Leave it empty for same-origin local runs. On GitHub Pages, set it to the Railway shop origin. It is not a secret. Stripe keys never go in this file.
