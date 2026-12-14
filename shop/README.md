@@ -5,7 +5,7 @@ Online-only guest checkout for merch. Food ordering stays on Toast, DoorDash, an
 Pages:
 
 - `/shop/` catalog
-- `/shop/keycap-keychains/` product
+- `/shop/pink-classic/` and `/shop/white-chef/` products. `/shop/keycap-keychains/` redirects to the shop.
 - `/shop/cart/` cart (stored in this browser)
 - `/shop/success/` and `/shop/cancel/` Stripe return pages
 - `/shop/shipping/`, `/shop/returns/` (draft), `/shop/privacy/`
@@ -16,13 +16,14 @@ On `shop.domokuncafe.com` the same process serves these pages. `/` redirects to 
 
 ## Product photos
 
-Photos are not in yet. These files are labeled placeholders. Replace the files in place and keep the names:
+Hailey’s photos of both keychains together (edited by Liz) are cropped to a centered square. Colors are unchanged. Each view has a 1600px JPEG and WebP for the product gallery, and an 800px pair for cards and thumbnails.
 
-| Path | What the real photo should show |
+| Files | Photo |
 | --- | --- |
-| `/shop/img/keychain-pink.jpg` | Pink classic: 4 classic Domo keycaps on a white strip, pink caps, in a clear bag with a red and white “Domo Cafe Keycap Keychains” header card |
-| `/shop/img/keychain-white-chef.jpg` | White Chef: 3 chef-hat Domo keycaps plus 1 Domo Cafe logo keycap, in a clear bag with the same header card |
+| `keycap-keychain-pink-classic.jpg` / `.webp` and `-card` | Pink Classic only, cropped from the diagonal shot (DSC01694). |
+| `keycap-keychain-white-chef.jpg` / `.webp` and `-card` | White Chef only, cropped from the same diagonal shot. |
+| `keycap-keychains-diagonal.jpg` / `.webp` and `-card` | Both keychains together. Secondary photo on each product page. |
 
-Use JPEG, about 1200×900. The pages also print a “Placeholder photo” label. Remove that label in `shop/index.html` and `shop/keycap-keychains/index.html` (the `photo-note` elements) when the real photos land.
+Each card, cart line, and checkout image uses that set’s own photo. The vertical side-by-side shot (DSC01716) is not used.
 
 `shop/config.js` is the public API origin. Leave it empty for same-origin local runs. On GitHub Pages, set it to the Railway shop origin. It is not a secret. Stripe keys never go in this file.

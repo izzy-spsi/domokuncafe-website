@@ -489,7 +489,7 @@ function createApp(options = {}) {
         }
         : {
           shipping_address: {
-            message: 'USPS Ground Advantage to the 50 US states. Ships within 2 business days. $4.95 for one set, free on two or more.',
+            message: 'USPS Ground Advantage to the 50 US states. Ships within 2 business days. $4.95 for one set, free on two or more sets, counted together.',
           },
           submit: { message: 'Guest checkout for Domo Cafe merch. This is not a food order.' },
         },
@@ -725,7 +725,7 @@ function previewOrder() {
     phone: '',
     fulfillment: 'ship',
     items: [
-      { variantId: 'pink-classic', name: 'Pink classic', qty: 1 },
+      { variantId: 'pink-classic', name: 'Pink Classic', qty: 1 },
       { variantId: 'white-chef', name: 'White Chef', qty: 1 },
     ],
     amountSubtotal: 2598,

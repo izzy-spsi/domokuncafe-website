@@ -168,7 +168,7 @@ test('checkout refuses to oversell and restores stock when Stripe fails', async 
       items: [{ variantId: 'pink-classic', qty: 1 }],
     });
     assert.equal(blocked.status, 409);
-    assert.match(blocked.json.error, /Not enough Pink classic/);
+    assert.match(blocked.json.error, /Not enough Pink Classic/);
     assert.equal(stores.inventory.publicStock().variants['pink-classic'].home, 0);
 
     const tax = await request(server, 'POST', '/api/checkout', {
@@ -517,7 +517,7 @@ test('Host shop.domokuncafe.com serves the shop at / and other hosts stay as the
     assert.equal(checkout.status, 200);
     assert.equal(created[0].success_url, 'https://shop.domokuncafe.com/shop/success/?session_id={CHECKOUT_SESSION_ID}');
     assert.equal(created[0].cancel_url, 'https://shop.domokuncafe.com/shop/cancel/?session_id={CHECKOUT_SESSION_ID}');
-    assert.equal(created[0].line_items[0].price_data.product_data.images[0], 'https://shop.domokuncafe.com/shop/img/keychain-pink.jpg');
+    assert.equal(created[0].line_items[0].price_data.product_data.images[0], 'https://shop.domokuncafe.com/shop/img/keycap-keychain-pink-classic.jpg');
 
     const localShop = await request(server, 'GET', '/shop/', null, { Host: '127.0.0.1' });
     assert.equal(localShop.status, 200);
@@ -527,11 +527,11 @@ test('Host shop.domokuncafe.com serves the shop at / and other hosts stay as the
 
     const localHome = await request(server, 'GET', '/', null, { Host: '127.0.0.1' });
     assert.equal(localHome.status, 200);
-    assert.match(localHome.raw, /Domo Cafe - Buena Park, CA/);
+    assert.match(localHome.raw, /Domo Cafe in Buena Park/);
 
     const stagingHome = await request(server, 'GET', '/', null, { Host: 'domokuncafe-staging-staging.up.railway.app' });
     assert.equal(stagingHome.status, 200);
-    assert.match(stagingHome.raw, /Domo Cafe - Buena Park, CA/);
+    assert.match(stagingHome.raw, /Domo Cafe in Buena Park/);
 
     const stagingMissing = await request(server, 'GET', '/this-page-does-not-exist', null, { Host: 'domokuncafe-staging-staging.up.railway.app' });
     assert.equal(stagingMissing.status, 404);

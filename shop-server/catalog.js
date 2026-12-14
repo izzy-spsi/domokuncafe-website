@@ -29,9 +29,9 @@ const VARIANTS = {
   'pink-classic': {
     id: 'pink-classic',
     sku: 'DOMO-KEYCAP-PINK',
-    name: 'Pink classic',
+    name: 'Pink Classic',
     productName: 'Domo Cafe Keycap Keychains',
-    image: '/shop/img/keychain-pink.jpg',
+    image: '/shop/img/keycap-keychain-pink-classic.jpg',
     description: '4 classic Domo keycaps on a white strip, pink caps. Clear bag with a red and white Domo Cafe Keycap Keychains header card.',
   },
   'white-chef': {
@@ -39,7 +39,7 @@ const VARIANTS = {
     sku: 'DOMO-KEYCAP-CHEF',
     name: 'White Chef',
     productName: 'Domo Cafe Keycap Keychains',
-    image: '/shop/img/keychain-white-chef.jpg',
+    image: '/shop/img/keycap-keychain-white-chef.jpg',
     description: '3 chef-hat Domo keycaps and 1 Domo Cafe logo keycap. Clear bag with a red and white Domo Cafe Keycap Keychains header card.',
   },
 };

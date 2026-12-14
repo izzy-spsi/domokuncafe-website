@@ -158,18 +158,14 @@
 
   function selectedVariant() {
     var input = document.querySelector('input[name="variant"]:checked');
-    return input ? input.value : 'pink-classic';
+    if (input) return input.value;
+    return document.body.getAttribute('data-variant') || 'pink-classic';
   }
 
   function paintProduct() {
     var id = selectedVariant();
     var item = variant(id);
     var row = stockFor(id);
-    var photo = document.getElementById('product-photo');
-    if (photo && item) {
-      photo.src = item.image;
-      photo.alt = item.alt;
-    }
     var low = document.querySelector('[data-badge-low]');
     var sold = document.querySelector('[data-badge-sold]');
     var add = document.getElementById('add-to-cart');
@@ -201,7 +197,31 @@
     }
   }
 
+  function showGalleryPhoto(button) {
+    var photo = document.getElementById('product-photo');
+    var source = document.getElementById('product-photo-webp');
+    if (!photo || !button) return;
+    var full = button.getAttribute('data-full');
+    var card = button.getAttribute('data-card');
+    var fullWebp = button.getAttribute('data-full-webp');
+    var cardWebp = button.getAttribute('data-card-webp');
+    photo.src = full;
+    photo.alt = button.getAttribute('data-alt') || '';
+    if (card && full) photo.srcset = card + ' 800w, ' + full + ' 1600w';
+    if (source && cardWebp && fullWebp) source.srcset = cardWebp + ' 800w, ' + fullWebp + ' 1600w';
+    document.querySelectorAll('.product-gallery__btn').forEach(function (btn) {
+      btn.setAttribute('aria-pressed', btn === button ? 'true' : 'false');
+    });
+  }
+
+  function bindGallery() {
+    document.querySelectorAll('.product-gallery__btn').forEach(function (button) {
+      button.addEventListener('click', function () { showGalleryPhoto(button); });
+    });
+  }
+
   function bindProduct() {
+    bindGallery();
     document.querySelectorAll('input[name="variant"]').forEach(function (input) {
       input.addEventListener('change', paintProduct);
     });
@@ -308,7 +328,7 @@
     saveCart(cart);
 
     if (!cart.items.length) {
-      root.innerHTML = '<div class="empty"><p>Your cart is empty.</p><a class="button" href="/shop/keycap-keychains/">See the keychains</a></div>';
+      root.innerHTML = '<div class="empty"><p>Your cart is empty.</p><a class="button" href="/shop/">See the keychains</a></div>';
       return;
     }
 
@@ -332,7 +352,7 @@
       : (shipping === 0 ? 'Free' : money(shipping));
     var fulfill = '<fieldset class="fulfill"><legend>How should we hand these off?</legend>' +
       '<label><input type="radio" name="fulfillment" value="ship"' + (cart.fulfillment === 'ship' ? ' checked' : '') + '>' +
-      '<strong>Ship it</strong><small>USPS Ground Advantage, US only. $4.95 for one set, free on two or more. Ships within 2 business days.</small></label>' +
+      '<strong>Ship it</strong><small>USPS Ground Advantage, US only. $4.95 for one set, free on two or more sets, counted together. Ships within 2 business days.</small></label>' +
       '<label><input type="radio" name="fulfillment" value="pickup"' + (cart.fulfillment === 'pickup' ? ' checked' : '') + '>' +
       '<strong>Cafe pickup — free</strong><small>8340 La Palma Ave, Unit R, Buena Park, CA 90620.</small></label></fieldset>';
     root.innerHTML =
