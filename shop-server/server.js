@@ -21,7 +21,7 @@ const express = require('express');
 const { Inventory } = require('./inventory');
 const { NotifyList } = require('./notify');
 const { snapshotFromSession, financialsFromPaymentIntent, exportRow } = require('./orders');
-const { buildOrderMessages, sendViaResend } = require('./order-email');
+const { buildOrderMessages, reservationWithSession, sendViaResend } = require('./order-email');
 const { createAdminRouter } = require('./admin');
 const {
   PRICE_CENTS,
@@ -666,7 +666,7 @@ function createApp(options = {}) {
     }
     if (!claim || !claim.claimed) return;
     try {
-      const reservation = inventory.get(reservationId);
+      const reservation = reservationWithSession(inventory.get(reservationId), session);
       if (!reservation) return;
       const messages = buildOrderMessages(reservation, {
         adminUrl: publicSiteUrl + '/shop/admin/',

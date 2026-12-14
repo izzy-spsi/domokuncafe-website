@@ -4,11 +4,16 @@
  * The key stays in the environment. Never log it.
  */
 
-const { VARIANTS, PRICE_CENTS, PICKUP_ADDRESS } = require('./catalog');
+const { PRICE_CENTS } = require('./catalog');
 
 const CONTACT_EMAIL = 'info@domokuncafe.com';
 const CONTACT_PHONE = '415-360-3666';
+const PICKUP_ADDRESS = '8340 La Palma Ave, Unit R, Buena Park, CA 90620';
 const PICKUP_PLACE = 'Domo Cafe, ' + PICKUP_ADDRESS;
+const SET_NAMES = {
+  'pink-classic': 'Pink Classic',
+  'white-chef': 'White Chef',
+};
 
 function money(cents) {
   const n = Number.isFinite(cents) ? cents : 0;
@@ -27,10 +32,9 @@ function escapeHtml(value) {
 
 function itemLines(reservation) {
   return (reservation.items || []).map((item) => {
-    const variant = VARIANTS[item.variantId] || {};
     const qty = item.qty;
     return {
-      name: (variant.name || 'Keycap keychain') + ' keycap keychain set',
+      name: (SET_NAMES[item.variantId] || 'Keycap keychain') + ' keycap keychain set',
       qty,
       unit: PRICE_CENTS,
       amount: PRICE_CENTS * qty,
@@ -91,6 +95,38 @@ function fulfillmentBlock(reservation) {
     title: 'Ship to',
     lines: address.length ? address : ['Shipping address collected at checkout.'],
   };
+}
+
+/** Overlay the Checkout Session onto a reservation so the email does not depend on a stored snapshot. */
+function reservationWithSession(reservation, session) {
+  if (!session) return reservation;
+  const customer = session.customer_details || {};
+  const shipping = (session.collected_information && session.collected_information.shipping_details)
+    || session.shipping_details
+    || null;
+  const address = shipping && shipping.address ? shipping.address : null;
+  const totals = session.total_details || {};
+  const stored = reservation.order || {};
+  return Object.assign({}, reservation, {
+    order: {
+      email: customer.email || session.customer_email || stored.email || '',
+      phone: customer.phone || stored.phone || '',
+      customerName: customer.name || (shipping && shipping.name) || stored.customerName || '',
+      shippingAddress: address ? {
+        name: shipping.name || '',
+        line1: address.line1 || '',
+        line2: address.line2 || '',
+        city: address.city || '',
+        state: address.state || '',
+        postalCode: address.postal_code || '',
+        country: address.country || '',
+      } : stored.shippingAddress || null,
+      amountSubtotal: session.amount_subtotal || stored.amountSubtotal || 0,
+      amountShipping: typeof totals.amount_shipping === 'number' ? totals.amount_shipping : (stored.amountShipping || 0),
+      amountTax: typeof totals.amount_tax === 'number' ? totals.amount_tax : (stored.amountTax || 0),
+      amountTotal: session.amount_total || stored.amountTotal || 0,
+    },
+  });
 }
 
 function buildOrderMessages(reservation, options) {
@@ -228,6 +264,7 @@ async function sendViaResend(payload) {
 
 module.exports = {
   buildOrderMessages,
+  reservationWithSession,
   sendViaResend,
   money,
   PICKUP_PLACE,
