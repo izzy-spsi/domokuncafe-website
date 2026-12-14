@@ -20,10 +20,9 @@ Hailey’s photos of both keychains together (edited by Liz) are cropped to a ce
 
 | Files | Photo |
 | --- | --- |
-| `keycap-keychains-side-by-side.jpg` / `.webp` and `-card` | Main image. White chef and pink classic standing side by side (DSC01716). |
-| `keycap-keychains-diagonal.jpg` / `.webp` and `-card` | Both keychains laid diagonally (DSC01694). |
-| `keycap-keychains-stacked.jpg` / `.webp` and `-card` | Pink classic above the white chef (DSC01710). |
+| `keycap-keychains-diagonal.jpg` / `.webp` and `-card` | Main image. Two separate keychains laid diagonally, white chef and pink classic (DSC01694). |
+| `keycap-keychains-stacked.jpg` / `.webp` and `-card` | Second gallery image. Pink classic above the white chef (DSC01710). |
 
-The shop listing shows the side-by-side and diagonal shots. The product page gallery includes all three. Every photo shows both sets, so Pink classic and White Chef share the same cart thumbnail.
+The vertical side-by-side photo (DSC01716) is not used. It made the two keychains look connected. The listing and the product gallery show the diagonal shot first and the stacked shot second. Pink classic and White Chef share the diagonal photo as the cart and checkout thumbnail.
 
 `shop/config.js` is the public API origin. Leave it empty for same-origin local runs. On GitHub Pages, set it to the Railway shop origin. It is not a secret. Stripe keys never go in this file.
