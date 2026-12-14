@@ -139,23 +139,6 @@
     return stockState.variants[id];
   }
 
-  function locationPhrase(n, label) {
-    if (n <= 0) return label === 'at the cafe' ? 'Sold out at the cafe' : 'Sold out to ship';
-    if (n <= catalog.lowStockAt) return 'Only ' + n + ' ' + label;
-    return n + ' ' + label;
-  }
-
-  function stockSentence(row) {
-    if (!row) return 'Checking stock…';
-    return locationPhrase(row.home, 'ready to ship') + ' · ' + locationPhrase(row.cafe, 'at the cafe');
-  }
-
-  function paintStockLines() {
-    document.querySelectorAll('[data-stock-line]').forEach(function (node) {
-      node.textContent = stockSentence(stockFor(node.getAttribute('data-stock-line')));
-    });
-  }
-
   function selectedVariant() {
     var input = document.querySelector('input[name="variant"]:checked');
     if (input) return input.value;
@@ -164,7 +147,6 @@
 
   function paintProduct() {
     var id = selectedVariant();
-    var item = variant(id);
     var row = stockFor(id);
     var low = document.querySelector('[data-badge-low]');
     var sold = document.querySelector('[data-badge-sold]');
@@ -188,12 +170,6 @@
       qty.max = String(Math.max(cap, 1));
       if (cap > 0 && Number(qty.value) > cap) qty.value = String(cap);
       qty.disabled = cap === 0;
-    }
-    var summary = document.getElementById('stock-summary');
-    if (summary) {
-      if (!row) summary.textContent = 'Checking how many sets are left…';
-      else if (total === 0) summary.textContent = item.name + ' is sold out.';
-      else summary.textContent = item.name + ': ' + stockSentence(row) + (total <= catalog.lowStockAt ? '. Only ' + total + ' left.' : '.');
     }
   }
 
@@ -339,7 +315,6 @@
       return '<article class="cart-line">' +
         '<img src="' + esc(entry.image) + '" alt="">' +
         '<div><h2>' + esc(entry.name) + '</h2><p>' + esc(entry.summary) + '</p>' +
-        '<p class="stock-line">' + esc(stockSentence(stockFor(item.variantId))) + '</p>' +
         '<div class="line-actions"><div class="stepper"><button type="button" data-dec="' + esc(item.variantId) + '" aria-label="Decrease ' + esc(entry.name) + ' quantity">−</button>' +
         '<input type="number" min="1" max="50" value="' + item.qty + '" data-qty="' + esc(item.variantId) + '" aria-label="' + esc(entry.name) + ' quantity">' +
         '<button type="button" data-inc="' + esc(item.variantId) + '" aria-label="Increase ' + esc(entry.name) + ' quantity">+</button></div>' +
@@ -522,20 +497,11 @@
     var page = document.body.getAttribute('data-shop-page');
     if (page === 'product') {
       bindProduct();
-      fetchStock().then(function () {
-        paintStockLines();
-        paintProduct();
-      }).catch(function () {
-        var summary = document.getElementById('stock-summary');
-        if (summary) summary.textContent = 'Stock did not load. Refresh to try again. Checkout stays closed until we can see what is left.';
+      fetchStock().then(paintProduct).catch(function () {
+        var status = document.getElementById('add-status');
+        if (status) status.textContent = 'Stock did not load. Refresh to try again. Checkout stays closed until we can see what is left.';
         var add = document.getElementById('add-to-cart');
         if (add) add.disabled = true;
-      });
-    } else if (page === 'catalog') {
-      fetchStock().then(paintStockLines).catch(function () {
-        document.querySelectorAll('[data-stock-line]').forEach(function (node) {
-          node.textContent = 'Stock did not load.';
-        });
       });
     } else if (page === 'cart') {
       fetchStock().then(renderCart).catch(function () {
