@@ -360,3 +360,25 @@ test('notify-me accepts an email only when the variant is sold out', async () =>
     server.close();
   }
 });
+
+test('health reports inventory seed, ok, and error, and fails on an unreadable file', async () => {
+  const stores = tempPaths();
+  const { app } = createApp({ inventory: stores.inventory, notify: stores.notify, stripe: null, serveStatic: false });
+  const server = await listen(app);
+  try {
+    let health = await request(server, 'GET', '/api/health');
+    assert.equal(health.status, 200);
+    assert.equal(health.json.inventory, 'seed');
+    await stores.inventory.setStock('pink-classic', 'home', 40, 'physical count');
+    health = await request(server, 'GET', '/api/health');
+    assert.equal(health.status, 200);
+    assert.equal(health.json.inventory, 'ok');
+    fs.writeFileSync(stores.inventory.filePath, '{bad');
+    health = await request(server, 'GET', '/api/health');
+    assert.equal(health.status, 503);
+    assert.equal(health.json.ok, false);
+    assert.equal(health.json.inventory, 'error');
+  } finally {
+    server.close();
+  }
+});

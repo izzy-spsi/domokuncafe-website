@@ -158,9 +158,25 @@ function createApp(options = {}) {
     next();
   });
 
+  // inventory: 'ok' (file present and readable), 'seed' (no file yet, so the
+  // 50/50 defaults are in use; expected only before the first stock write, and
+  // after a redeploy it means /data is not persistent), 'error' (unreadable).
+  function inventoryState() {
+    if (!inventory.filePath) return 'ok';
+    if (!fs.existsSync(inventory.filePath)) return 'seed';
+    try {
+      inventory.read();
+      return 'ok';
+    } catch (error) {
+      return 'error';
+    }
+  }
+
   app.get('/api/health', (req, res) => {
-    res.json({
-      ok: true,
+    const inventoryStatus = inventoryState();
+    res.status(inventoryStatus === 'error' ? 503 : 200).json({
+      ok: inventoryStatus !== 'error',
+      inventory: inventoryStatus,
       stripe: Boolean(stripe),
       automaticTax,
       publicSiteUrl,
