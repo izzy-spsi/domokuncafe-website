@@ -100,7 +100,11 @@ test('shipping is 4.95 for one set, free for two, free for pickup, and US-only',
     });
     assert.equal(two.status, 200);
     assert.equal(created[1].shipping_options[0].shipping_rate_data.fixed_amount.amount, 0);
-    assert.match(created[1].shipping_options[0].shipping_rate_data.display_name, /free on 2 or more/);
+    assert.match(created[1].shipping_options[0].shipping_rate_data.display_name, /free on 2 to 5 sets/);
+    assert.equal(
+      created[1].custom_text.shipping_address.message,
+      'USPS Ground Advantage to the 50 US states. Ships within 2 business days. $4.95 for one set, free on 2 to 5 sets. Up to 5 sets per shipped order.',
+    );
 
     const pickup = await request(server, 'POST', '/api/checkout', {
       fulfillment: 'pickup',
@@ -113,6 +117,78 @@ test('shipping is 4.95 for one set, free for two, free for pickup, and US-only',
     assert.equal(created[2].metadata.location, 'cafe');
     assert.equal(stores.inventory.publicStock().variants['white-chef'].cafe, 49);
     assert.equal(stores.inventory.publicStock().variants['white-chef'].home, 49);
+  } finally {
+    server.close();
+  }
+});
+
+test('shipped orders are capped at 5 sets; pickup of 6 still checks out', async () => {
+  const stores = tempPaths();
+  const created = [];
+  const stripe = {
+    checkout: {
+      sessions: {
+        async create(params) {
+          created.push(params);
+          return { id: 'cs_test_cap_' + created.length, url: 'https://checkout.stripe.com/c/pay/cs_test_cap_' + created.length };
+        },
+        async retrieve(id) {
+          return { id, status: 'open', url: 'https://checkout.stripe.com/c/pay/' + id, payment_status: 'unpaid', metadata: {} };
+        },
+        async expire() { return { status: 'expired' }; },
+      },
+    },
+  };
+  const { app } = createApp({
+    inventory: stores.inventory,
+    notify: stores.notify,
+    stripe,
+    automaticTax: false,
+    publicSiteUrl: 'http://127.0.0.1:3710',
+    serveStatic: false,
+  });
+  const server = await listen(app);
+  try {
+    const five = await request(server, 'POST', '/api/checkout', {
+      fulfillment: 'ship',
+      cartToken: 'cart-ship-5',
+      items: [{ variantId: 'pink-classic', qty: 2 }, { variantId: 'white-chef', qty: 3 }],
+    });
+    assert.equal(five.status, 200);
+    assert.equal(created[0].shipping_options[0].shipping_rate_data.fixed_amount.amount, 0);
+    assert.equal(created[0].shipping_options[0].shipping_rate_data.display_name, 'USPS Ground Advantage — free on 2 to 5 sets');
+    assert.equal(stores.inventory.publicStock().variants['pink-classic'].home, 48);
+    assert.equal(stores.inventory.publicStock().variants['white-chef'].home, 47);
+
+    const six = await request(server, 'POST', '/api/checkout', {
+      fulfillment: 'ship',
+      cartToken: 'cart-ship-6',
+      items: [{ variantId: 'pink-classic', qty: 6 }],
+    });
+    assert.equal(six.status, 400);
+    assert.equal(six.json.error, 'Shipped orders are limited to 5 sets. For more, choose cafe pickup or email us.');
+    assert.equal(stores.inventory.publicStock().variants['pink-classic'].home, 48);
+
+    const split = await request(server, 'POST', '/api/checkout', {
+      fulfillment: 'ship',
+      cartToken: 'cart-ship-split',
+      items: [{ variantId: 'pink-classic', qty: 4 }, { variantId: 'white-chef', qty: 2 }],
+    });
+    assert.equal(split.status, 400);
+    assert.equal(split.json.error, 'Shipped orders are limited to 5 sets. For more, choose cafe pickup or email us.');
+    assert.equal(stores.inventory.publicStock().variants['pink-classic'].home, 48);
+    assert.equal(stores.inventory.publicStock().variants['white-chef'].home, 47);
+
+    const pickup = await request(server, 'POST', '/api/checkout', {
+      fulfillment: 'pickup',
+      cartToken: 'cart-pickup-6',
+      items: [{ variantId: 'white-chef', qty: 6 }],
+    });
+    assert.equal(pickup.status, 200);
+    assert.equal(created[1].metadata.location, 'cafe');
+    assert.equal(created[1].line_items[0].quantity, 6);
+    assert.equal(stores.inventory.publicStock().variants['white-chef'].cafe, 44);
+    assert.equal(stores.inventory.publicStock().variants['white-chef'].home, 47);
   } finally {
     server.close();
   }

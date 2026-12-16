@@ -43,7 +43,8 @@ test('customer and manager emails list both sets, money, and Unit R', () => {
   assert.match(ship.customer.subject, /Domo Cafe order res_testorder1/);
   assert.match(ship.customer.text, /Pink Classic keycap keychain set × 1 at \$12\.00/);
   assert.match(ship.customer.text, /White Chef keycap keychain set × 1 at \$12\.00/);
-  assert.match(ship.customer.text, /free on 2 or more sets — \$0\.00/);
+  assert.match(ship.customer.text, /free on 2 to 5 sets/);
+  assert.match(ship.customer.text, /Up to 5 sets per shipped order — \$0\.00/);
   assert.match(ship.customer.text, /Tax: \$2\.14/);
   assert.match(ship.customer.text, /Total: \$28\.12/);
   assert.match(ship.customer.text, /100 Main St/);
@@ -96,7 +97,7 @@ test('one shipped set shows the 4.95 rate', () => {
       shippingAddress: { name: 'Hailey Guest', line1: '100 Main St', city: 'Buena Park', state: 'CA', postalCode: '90620', country: 'US' },
     },
   }));
-  assert.match(message.customer.text, /USPS Ground Advantage — \$4\.95/);
+  assert.match(message.customer.text, /USPS Ground Advantage\. Up to 5 sets per shipped order — \$4\.95/);
   assert.match(message.customer.text, /Total: \$19\.42/);
 });
 

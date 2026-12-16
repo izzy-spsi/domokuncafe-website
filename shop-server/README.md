@@ -17,8 +17,9 @@ Domo Cafe Keycap Keychains, $12.00 each. Prices are set in `catalog.js`, not by 
 
 Shipping is USPS Ground Advantage, United States only:
 
-- $4.95 when the order has 1 item
-- free when the order has 2 or more items
+- $4.95 when the order has 1 set
+- free on 2 to 5 sets
+- up to 5 sets per shipped order
 - free cafe pickup at 8340 La Palma Ave, Unit R, Buena Park, CA 90620
 
 Ship orders decrement `home`. Pickup orders decrement `cafe`. Checkout collects a US address, email, and phone. Card wallets (Apple Pay, Google Pay, Link) show up when they are enabled on the Stripe account. Guest checkout only. There are no shop accounts.

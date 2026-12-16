@@ -6,6 +6,7 @@ window.DOMO_CATALOG = {
   priceCents: 1200,
   shipFlatCents: 495,
   shipFreeMinQty: 2,
+  shipMaxQty: 5,
   lowStockAt: 20,
   product: {
     id: 'keycap-keychains',

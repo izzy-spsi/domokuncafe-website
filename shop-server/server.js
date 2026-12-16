@@ -424,7 +424,7 @@ function createApp(options = {}) {
         shipping_address: {
           message: fulfillment === 'pickup'
             ? 'Pickup is free at ' + PICKUP_ADDRESS + '. A US address is still required for the receipt.'
-            : 'USPS Ground Advantage to the 50 US states. Ships within 2 business days. $4.95 for one set, free on two or more.',
+            : 'USPS Ground Advantage to the 50 US states. Ships within 2 business days. $4.95 for one set, free on 2 to 5 sets. Up to 5 sets per shipped order.',
         },
         submit: { message: 'Guest checkout for Domo Cafe merch. This is not a food order.' },
       },

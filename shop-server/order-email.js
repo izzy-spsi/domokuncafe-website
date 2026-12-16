@@ -57,8 +57,8 @@ function shippingCents(reservation) {
 function shippingLabel(reservation) {
   if (isPickup(reservation)) return 'Free cafe pickup';
   const cents = shippingCents(reservation);
-  if (cents === 0) return 'USPS Ground Advantage, free on 2 or more sets';
-  return 'USPS Ground Advantage';
+  if (cents === 0) return 'USPS Ground Advantage, free on 2 to 5 sets. Up to 5 sets per shipped order';
+  return 'USPS Ground Advantage. Up to 5 sets per shipped order';
 }
 
 function addressLines(address) {

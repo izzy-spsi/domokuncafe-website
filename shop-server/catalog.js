@@ -6,6 +6,9 @@
 const PRICE_CENTS = 1200;
 const SHIP_FLAT_CENTS = 495;
 const SHIP_FREE_MIN_QTY = 2;
+const SHIP_MAX_QTY = 5;
+const LINE_MAX_QTY = 50;
+const SHIP_LIMIT_MESSAGE = 'Shipped orders are limited to 5 sets. For more, choose cafe pickup or email us.';
 const CAFE_INITIAL = 50;
 const HOME_INITIAL = 50;
 const PICKUP_ADDRESS = '8340 La Palma Ave, Unit R, Buena Park, CA 90620';
@@ -47,11 +50,16 @@ function shippingQuote(fulfillment, totalQty) {
     error.status = 400;
     throw error;
   }
+  if (totalQty > SHIP_MAX_QTY) {
+    const error = new Error(SHIP_LIMIT_MESSAGE);
+    error.status = 400;
+    throw error;
+  }
   if (totalQty >= SHIP_FREE_MIN_QTY) {
     return {
       cents: 0,
       location: 'home',
-      label: 'USPS Ground Advantage — free on 2 or more',
+      label: 'USPS Ground Advantage — free on 2 to 5 sets',
       estimate: { minimum: 2, maximum: 7 },
     };
   }
@@ -78,7 +86,7 @@ function normalizeItems(items) {
       error.status = 400;
       throw error;
     }
-    if (!Number.isInteger(qty) || qty < 1 || qty > 50) {
+    if (!Number.isInteger(qty) || qty < 1 || qty > LINE_MAX_QTY) {
       const error = new Error('Check the quantity.');
       error.status = 400;
       throw error;
@@ -87,7 +95,7 @@ function normalizeItems(items) {
   }
   const list = [];
   for (const [variantId, qty] of merged) {
-    if (qty > 50) {
+    if (qty > LINE_MAX_QTY) {
       const error = new Error('Check the quantity.');
       error.status = 400;
       throw error;
@@ -130,6 +138,8 @@ module.exports = {
   PRICE_CENTS,
   SHIP_FLAT_CENTS,
   SHIP_FREE_MIN_QTY,
+  SHIP_MAX_QTY,
+  SHIP_LIMIT_MESSAGE,
   CAFE_INITIAL,
   HOME_INITIAL,
   PICKUP_ADDRESS,

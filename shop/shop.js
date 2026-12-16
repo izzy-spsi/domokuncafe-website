@@ -3,6 +3,7 @@
     priceCents: 1200,
     shipFlatCents: 495,
     shipFreeMinQty: 2,
+    shipMaxQty: 5,
     lowStockAt: 20,
     product: { name: 'Domo Cafe Keycap Keychains' },
     variants: {},
@@ -12,6 +13,25 @@
   var OPEN_KEY = 'domo-shop-open-session';
   var PURCHASE_KEY = 'domo-shop-purchase-tracked';
   var stockState = null;
+  var SHIP_LIMIT = 'Shipped orders are limited to 5 sets. For more, choose cafe pickup or email us.';
+
+  function shipMax() {
+    return catalog.shipMaxQty || 5;
+  }
+
+  function capShipItems(items) {
+    var left = shipMax();
+    var changed = false;
+    items.forEach(function (item) {
+      if (item.qty > left) {
+        item.qty = left;
+        changed = true;
+      }
+      left -= item.qty;
+      if (left < 0) left = 0;
+    });
+    return changed;
+  }
 
   function apiBase() {
     return String(window.DOMO_SHOP_API_BASE || '').replace(/\/$/, '');
@@ -71,12 +91,19 @@
         if (!Number.isInteger(qty) || qty < 1) return;
         clean.push({ variantId: item.variantId, qty: Math.min(qty, 50) });
       });
+      var fulfillment = raw.fulfillment === 'pickup' ? 'pickup' : 'ship';
+      var shipCapped = false;
+      if (fulfillment !== 'pickup') {
+        shipCapped = capShipItems(clean);
+        clean = clean.filter(function (item) { return item.qty > 0; });
+      }
       return {
-        fulfillment: raw.fulfillment === 'pickup' ? 'pickup' : 'ship',
+        fulfillment: fulfillment,
         items: clean,
+        shipCapped: shipCapped,
       };
     } catch (error) {
-      return { fulfillment: 'ship', items: [] };
+      return { fulfillment: 'ship', items: [], shipCapped: false };
     }
   }
 
@@ -166,10 +193,11 @@
     if (notify) notify.hidden = !(row && total === 0);
     if (add) add.disabled = !row || total === 0;
     if (qty && row) {
-      var cap = Math.max(row.home, row.cafe, 0);
-      qty.max = String(Math.max(cap, 1));
-      if (cap > 0 && Number(qty.value) > cap) qty.value = String(cap);
-      qty.disabled = cap === 0;
+      var room = addRoom(id);
+      var cap = room > 0 ? room : 1;
+      qty.max = String(Math.min(50, cap));
+      if (room > 0 && Number(qty.value) > room) qty.value = String(room);
+      qty.disabled = row.total === 0;
     }
   }
 
@@ -204,10 +232,17 @@
     function setProductQty(next) {
       var input = document.getElementById('qty');
       if (!input) return;
-      var cap = Number(input.max) || 50;
+      var room = addRoom(selectedVariant());
+      var cap = room > 0 ? room : 1;
       var qty = Number(next);
       if (!Number.isInteger(qty) || qty < 1) qty = 1;
-      if (qty > cap) qty = cap;
+      if (qty > cap) {
+        qty = cap;
+        if (loadCart().fulfillment !== 'pickup') {
+          var status = document.getElementById('add-status');
+          if (status) status.textContent = SHIP_LIMIT;
+        }
+      }
       input.value = String(qty);
     }
     var qtyInput = document.getElementById('qty');
@@ -223,31 +258,38 @@
         var item = variant(id);
         var row = stockFor(id);
         var qtyInput = document.getElementById('qty');
-        var qty = Number(qtyInput && qtyInput.value);
+        var requested = Number(qtyInput && qtyInput.value);
+        var qty = requested;
         var status = document.getElementById('add-status');
         if (!row) {
           status.textContent = 'Still checking stock. Try again in a moment.';
           return;
         }
-        var cap = Math.max(row.home, row.cafe);
+        var cart = loadCart();
+        var room = addRoom(id);
+        if (cart.fulfillment !== 'pickup' && room < 1) {
+          status.textContent = SHIP_LIMIT;
+          return;
+        }
         if (!Number.isInteger(qty) || qty < 1) qty = 1;
-        if (cap < 1) {
+        if (room < 1) {
           status.textContent = item.name + ' is sold out.';
           paintProduct();
           return;
         }
-        if (qty > cap) qty = cap;
-        var cart = loadCart();
+        if (qty > room) qty = room;
+        var limited = cart.fulfillment !== 'pickup' && qty < requested;
         var line = cart.items.find(function (entry) { return entry.variantId === id; });
         if (line) line.qty = Math.min(50, line.qty + qty);
         else cart.items.push({ variantId: id, qty: qty });
+        if (cart.fulfillment !== 'pickup') capShipItems(cart.items);
         saveCart(cart);
         track('add_to_cart', {
           currency: 'USD',
           value: (qty * catalog.priceCents) / 100,
           items: [gaItem(id, qty)],
         });
-        status.innerHTML = 'Added ' + esc(item.name) + ' × ' + qty + '. <a href="/shop/cart/">View cart</a>';
+        status.innerHTML = 'Added ' + esc(item.name) + ' × ' + qty + '. <a href="/shop/cart/">View cart</a>' + (limited ? ' ' + esc(SHIP_LIMIT) : '');
       });
     }
     var notify = document.getElementById('notify');
@@ -275,6 +317,14 @@
     }
   }
 
+  function addRoom(id) {
+    var cart = loadCart();
+    var row = stockFor(id);
+    var stockCap = row ? Math.max(row.home, row.cafe, 0) : 50;
+    if (cart.fulfillment === 'pickup') return Math.min(50, stockCap);
+    return Math.max(0, Math.min(shipMax() - totalQty(cart), 50, stockCap));
+  }
+
   function lineCap(row, fulfillment) {
     if (!row) return 0;
     return fulfillment === 'pickup' ? row.cafe : row.home;
@@ -290,6 +340,7 @@
       return;
     }
     var notes = [];
+    if (cart.shipCapped) notes.push(SHIP_LIMIT);
     cart.items = cart.items.map(function (item) {
       var row = stockFor(item.variantId);
       var cap = lineCap(row, cart.fulfillment);
@@ -301,6 +352,10 @@
       }
       return item;
     }).filter(function (item) { return item.qty > 0; });
+    if (cart.fulfillment !== 'pickup' && capShipItems(cart.items)) {
+      if (notes.indexOf(SHIP_LIMIT) === -1) notes.push(SHIP_LIMIT);
+    }
+    cart.items = cart.items.filter(function (item) { return item.qty > 0; });
     saveCart(cart);
 
     if (!cart.items.length) {
@@ -312,11 +367,18 @@
     var shipping = shippingCents(cart);
     var lines = cart.items.map(function (item) {
       var entry = variant(item.variantId);
+      var stockCap = lineCap(stockFor(item.variantId), cart.fulfillment);
+      var lineMax = stockCap;
+      if (cart.fulfillment !== 'pickup') {
+        var other = totalQty(cart) - item.qty;
+        lineMax = Math.min(stockCap, Math.max(item.qty, shipMax() - other));
+      }
+      lineMax = Math.min(50, Math.max(lineMax, 1));
       return '<article class="cart-line">' +
         '<img src="' + esc(entry.image) + '" alt="">' +
         '<div><h2>' + esc(entry.name) + '</h2><p>' + esc(entry.summary) + '</p>' +
         '<div class="line-actions"><div class="stepper"><button type="button" data-dec="' + esc(item.variantId) + '" aria-label="Decrease ' + esc(entry.name) + ' quantity">−</button>' +
-        '<input type="number" min="1" max="50" value="' + item.qty + '" data-qty="' + esc(item.variantId) + '" aria-label="' + esc(entry.name) + ' quantity">' +
+        '<input type="number" min="1" max="' + lineMax + '" value="' + item.qty + '" data-qty="' + esc(item.variantId) + '" aria-label="' + esc(entry.name) + ' quantity">' +
         '<button type="button" data-inc="' + esc(item.variantId) + '" aria-label="Increase ' + esc(entry.name) + ' quantity">+</button></div>' +
         '<button class="text-button" type="button" data-remove="' + esc(item.variantId) + '">Remove</button></div></div>' +
         '<p class="line-total">' + money(item.qty * catalog.priceCents) + '</p></article>';
@@ -327,13 +389,14 @@
       : (shipping === 0 ? 'Free' : money(shipping));
     var fulfill = '<fieldset class="fulfill"><legend>How should we hand these off?</legend>' +
       '<label><input type="radio" name="fulfillment" value="ship"' + (cart.fulfillment === 'ship' ? ' checked' : '') + '>' +
-      '<strong>Ship it</strong><small>USPS Ground Advantage, US only. $4.95 for one set, free on two or more sets, counted together. Ships within 2 business days.</small></label>' +
+      '<strong>Ship it</strong><small>USPS Ground Advantage, US only. $4.95 for one set, free on 2 to 5 sets, counted together. Up to 5 sets per shipped order. Ships within 2 business days.</small></label>' +
       '<label><input type="radio" name="fulfillment" value="pickup"' + (cart.fulfillment === 'pickup' ? ' checked' : '') + '>' +
       '<strong>Cafe pickup — free</strong><small>8340 La Palma Ave, Unit R, Buena Park, CA 90620.</small></label></fieldset>';
+    var shipNote = cart.fulfillment === 'ship' ? '<p class="fine">Up to 5 sets per shipped order.</p>' : '';
     root.innerHTML =
       '<div class="cart-layout"><div class="cart-lines"><h2>Sets</h2>' + lines +
       (notes.length ? '<p class="cart-error">' + esc(notes.join(' ')) + '</p>' : '') +
-      '</div><aside class="summary"><h2>Summary</h2>' + fulfill + '<ul class="totals">' +
+      '</div><aside class="summary"><h2>Summary</h2>' + fulfill + shipNote + '<ul class="totals">' +
       '<li><span>Subtotal</span><span>' + money(subtotal) + '</span></li>' +
       '<li><span>' + (cart.fulfillment === 'pickup' ? 'Pickup' : 'Shipping') + '</span><span>' + shipLabel + '</span></li>' +
       '<li><span>Total</span><span>' + money(subtotal + shipping) + '</span></li></ul>' +
