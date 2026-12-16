@@ -168,7 +168,7 @@ async function waitFor(cdp, expression) {
   throw new Error('Timed out waiting for ' + expression + ' last=' + JSON.stringify(last));
 }
 
-test('an address the server accepts is left off the sheet when it would be clipped', { timeout: 60000, skip: CHROME ? false : 'Chrome is not installed' }, async () => {
+test('one oversized address stops the whole selected batch', { timeout: 60000, skip: CHROME ? false : 'Chrome is not installed' }, async () => {
   const s = stores();
   const { app, handleStripeEvent } = createApp({
     inventory: s.inventory,
@@ -247,37 +247,20 @@ test('an address the server accepts is left off the sheet when it would be clipp
       labels: Array.from(document.querySelectorAll('.mail-label')).map(function (node) { return node.innerText; }),
       slots: Array.from(document.querySelectorAll('.mail-label')).map(function (node) { return node.style.left + ' ' + node.style.top; }),
     })`);
-    assert.match(printed.warning, /left off the sheet/);
+    assert.match(printed.warning, /nothing was sent to the printer/);
+    assert.match(printed.warning, /This whole selection was stopped/);
     assert.match(printed.warning, /Alexandria Montgomery-Williams/);
     assert.match(printed.warning, /Order /);
+    assert.match(printed.warning, /This page cannot change a ship-to address/);
     assert.doesNotMatch(printed.warning, /Ann Buyer/);
-    assert.equal(printed.prints, 1);
-    assert.equal(printed.sheets, 1);
-    assert.equal(printed.labels.length, 6);
-    const joined = printed.labels.join('\n');
-    SIX.forEach((name) => assert.match(joined, new RegExp(name)));
-    assert.equal(joined.split('Ann Buyer').length - 1, 1);
-    assert.doesNotMatch(joined, /Alexandria/);
-    assert.doesNotMatch(joined, /past the old packing house/);
-    assert.doesNotMatch(joined, /Ste R/);
-    assert.match(joined, /Domo Cafe/);
-    assert.match(joined, /Unit R/);
-    assert.deepEqual(printed.slots.sort(), [
-      '0.15625in 0.5in',
-      '0.15625in 2.5in',
-      '0.15625in 4.5in',
-      '4.34375in 0.5in',
-      '4.34375in 2.5in',
-      '4.34375in 4.5in',
-    ].sort());
+    assert.equal(printed.prints, 0);
+    assert.equal(printed.sheets, 0);
+    assert.equal(printed.labels.length, 0);
 
     const artifactDir = '/opt/cursor/artifacts';
     if (fs.existsSync(artifactDir)) {
       const screen = await page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
-      fs.writeFileSync(path.join(artifactDir, 'label-overflow-warning.png'), Buffer.from(screen.data, 'base64'));
-      await page.send('Emulation.setEmulatedMedia', { media: 'print' });
-      const sheet = await page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
-      fs.writeFileSync(path.join(artifactDir, 'label-overflow-sheet.png'), Buffer.from(sheet.data, 'base64'));
+      fs.writeFileSync(path.join(artifactDir, 'label-batch-abort-warning.png'), Buffer.from(screen.data, 'base64'));
     }
 
     const statuses = await evaluate(page, `fetch('/api/admin/orders', { headers: { Authorization: 'Bearer ' + ${JSON.stringify(TOKEN)} } }).then(function (res) { return res.json(); }).then(function (json) { return json.orders.map(function (order) { return order.fulfillmentStatus + ':' + (order.trackingNumber || ''); }); })`);
@@ -289,4 +272,104 @@ test('an address the server accepts is left off the sheet when it would be clipp
     if (chrome) chrome.chrome.kill();
     server.close();
   }
+});
+
+async function printFittingOrders(count, artifactName) {
+  const s = stores();
+  const { app, handleStripeEvent } = createApp({
+    inventory: s.inventory,
+    notify: s.notify,
+    stripe: fakeStripe(),
+    adminToken: TOKEN,
+    serveStatic: true,
+    automaticTax: false,
+    publicSiteUrl: 'http://127.0.0.1',
+    resendApiKey: '',
+  });
+  for (let i = 0; i < count; i += 1) {
+    await paidOrder(s.inventory, handleStripeEvent, shipSession('cs_fit_' + count + '_' + i, 'Guest ' + (i + 1), {
+      line1: (200 + i) + ' Oak St',
+      city: 'Irvine',
+      state: 'CA',
+      postal_code: '92618',
+      country: 'US',
+    }));
+  }
+  const server = await listen(app);
+  const port = server.address().port;
+  const posts = [];
+  server.on('request', (req) => {
+    if (req.method === 'POST' && String(req.url).includes('/status')) posts.push(req.url);
+  });
+  let chrome;
+  let page;
+  try {
+    chrome = await launchChrome();
+    const tab = await openPage(chrome.port, 'http://127.0.0.1:' + port + '/shop/admin/');
+    page = await connect(tab.webSocketDebuggerUrl);
+    await page.send('Page.enable');
+    await page.send('Runtime.enable');
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+    await waitFor(page, 'document.querySelector("[data-login-form]")');
+    await evaluate(page, `(function () {
+      document.querySelector('input[name="token"]').value = ${JSON.stringify(TOKEN)};
+      document.querySelector('[data-login-form]').requestSubmit();
+    })()`);
+    await waitFor(page, 'document.querySelectorAll("[data-orders] tr").length === ' + count);
+    await evaluate(page, 'window.print = function () { window.__printed = (window.__printed || 0) + 1; }; document.querySelector("[data-select-ship]").click();');
+    await evaluate(page, 'document.querySelector("[data-print-labels]").click()');
+    await waitFor(page, 'window.__printed === 1');
+    const printed = await evaluate(page, `({
+      warningHidden: document.querySelector('[data-label-warning]').hidden,
+      warning: document.querySelector('[data-label-warning]').textContent,
+      prints: window.__printed || 0,
+      perSheet: Array.from(document.querySelectorAll('.label-sheet')).map(function (sheet) {
+        return Array.from(sheet.querySelectorAll('.mail-label')).map(function (node) { return node.style.left + ' ' + node.style.top; });
+      }),
+      text: Array.from(document.querySelectorAll('.mail-label')).map(function (node) { return node.innerText; }).join('\\n'),
+    })`);
+    assert.equal(printed.warningHidden, true);
+    assert.equal(printed.warning, '');
+    assert.equal(printed.prints, 1);
+    assert.equal(printed.perSheet.flat().length, count);
+    assert.match(printed.text, /Domo Cafe/);
+    assert.match(printed.text, /Unit R/);
+    assert.doesNotMatch(printed.text, /Ste R/);
+    const statuses = await evaluate(page, `fetch('/api/admin/orders', { headers: { Authorization: 'Bearer ' + ${JSON.stringify(TOKEN)} } }).then(function (res) { return res.json(); }).then(function (json) { return json.orders.map(function (order) { return order.fulfillmentStatus; }); })`);
+    assert.ok(statuses.every((status) => status === 'paid'));
+    assert.deepEqual(posts, []);
+    const artifactDir = '/opt/cursor/artifacts';
+    if (artifactName && fs.existsSync(artifactDir)) {
+      await page.send('Emulation.setEmulatedMedia', { media: 'print' });
+      const shot = await page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
+      fs.writeFileSync(path.join(artifactDir, artifactName), Buffer.from(shot.data, 'base64'));
+    }
+    return printed;
+  } finally {
+    if (page) page.ws.close();
+    if (chrome) chrome.chrome.kill();
+    server.close();
+  }
+}
+
+test('six fitting labels print on one 5163 sheet and leave four slots blank', { timeout: 60000, skip: CHROME ? false : 'Chrome is not installed' }, async () => {
+  const printed = await printFittingOrders(6, 'avery-5163-six-rerun.png');
+  assert.equal(printed.perSheet.length, 1);
+  assert.deepEqual(printed.perSheet[0].slice().sort(), [
+    '0.15625in 0.5in',
+    '0.15625in 2.5in',
+    '0.15625in 4.5in',
+    '4.34375in 0.5in',
+    '4.34375in 2.5in',
+    '4.34375in 4.5in',
+  ].sort());
+  for (let i = 1; i <= 6; i += 1) assert.match(printed.text, new RegExp('Guest ' + i));
+});
+
+test('eleven fitting labels fill one 5163 sheet and put the eleventh on the next', { timeout: 60000, skip: CHROME ? false : 'Chrome is not installed' }, async () => {
+  const printed = await printFittingOrders(11, 'avery-5163-eleven-rerun.png');
+  assert.equal(printed.perSheet.length, 2);
+  assert.equal(printed.perSheet[0].length, 10);
+  assert.deepEqual(printed.perSheet[1], ['0.15625in 0.5in']);
+  for (let i = 1; i <= 11; i += 1) assert.match(printed.text, new RegExp('Guest ' + i));
 });

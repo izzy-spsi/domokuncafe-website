@@ -313,23 +313,18 @@
       return;
     }
     warning.hidden = false;
-    warning.textContent = 'Not printed. The address does not fit on a 4×2 inch label, so it was left off the sheet: '
-      + skipped.map(skippedLabelText).join('; ')
-      + '. Ask the customer for a shorter address before you mail that order.';
+    warning.textContent = 'Not printed. This whole selection was stopped, and nothing was sent to the printer. The address does not fit on a 4×2 inch label: '
+      + skipped.join('; ')
+      + '. This page cannot change a ship-to address.';
   }
 
-  function withholdOverflowingLabels(box) {
+  function labelsThatOverflow(box) {
     document.body.classList.add('measuring-labels');
     var skipped = [];
     Array.prototype.forEach.call(box.querySelectorAll('.mail-label'), function (node) {
-      if (fitLabel(node)) skipped.push(node);
+      if (fitLabel(node)) skipped.push(skippedLabelText(node));
     });
     document.body.classList.remove('measuring-labels');
-    skipped.forEach(function (node) {
-      var sheet = node.parentNode;
-      node.remove();
-      if (sheet && !sheet.querySelector('.mail-label')) sheet.remove();
-    });
     return skipped;
   }
 
@@ -338,9 +333,13 @@
     box.textContent = '';
     nodes.forEach(function (node) { box.appendChild(node); });
     if (box.querySelector('.label-sheet')) {
-      var skipped = withholdOverflowingLabels(box);
-      showLabelWarning(skipped);
-      if (!box.querySelector('.mail-label')) return;
+      var skipped = labelsThatOverflow(box);
+      if (skipped.length) {
+        box.textContent = '';
+        showLabelWarning(skipped);
+        return;
+      }
+      showLabelWarning([]);
     }
     document.body.classList.add('printing');
     var done = function () { document.body.classList.remove('printing'); window.removeEventListener('afterprint', done); };
