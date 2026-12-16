@@ -8,7 +8,7 @@ Do not put this on the GitHub Pages site. `main` publishes www.domokuncafe.com f
 
 ## What it sells
 
-Domo Cafe Keycap Keychains, $12.99 each. Prices are set in `catalog.js`, not by the browser.
+Domo Cafe Keycap Keychains, $12.00 each. Prices are set in `catalog.js`, not by the browser.
 
 | Variant id | Set | Stock |
 | --- | --- | --- |
