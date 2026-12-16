@@ -51,7 +51,8 @@
           <button type="button" data-print-paid>Print slips for all paid</button>
           <button type="button" data-print-labels>Print labels for selected</button>
         </div>
-        <p class="hint">Flow: <b>paid</b> → <b>packed</b> → <b>shipped</b> (type a tracking number) or <b>picked up</b>. Select the ship orders you want, then print mailing labels on Avery 5163 stock (4×2 inch, 10 per letter sheet). Print at actual size, not shrink to fit. Printing does not buy postage and does not mark an order shipped. Cafe pickup orders cannot be selected. Buy postage when you pack, then enter the tracking number. “Back” undoes one step.</p>
+        <p class="hint">Flow: <b>paid</b> → <b>packed</b> → <b>shipped</b> (type a tracking number) or <b>picked up</b>. Select the ship orders you want, then print mailing labels on Avery 5163 stock (4×2 inch, 10 per letter sheet). Print at actual size, not shrink to fit. Printing does not buy postage and does not mark an order shipped. An address that does not fit is left off the sheet. Cafe pickup orders cannot be selected. Buy postage when you pack, then enter the tracking number. “Back” undoes one step.</p>
+        <p class="error label-warning" data-label-warning hidden></p>
         <table class="orders">
           <thead><tr><th><input type="checkbox" data-select-ship aria-label="Select ship orders shown"></th><th>Order</th><th>Paid</th><th>Customer</th><th>Items</th><th>Type</th><th>Total</th><th>Status</th><th></th></tr></thead>
           <tbody data-orders></tbody>

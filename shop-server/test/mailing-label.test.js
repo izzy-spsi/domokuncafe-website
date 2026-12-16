@@ -287,6 +287,9 @@ test('staff admin prints a mailing label from text, and hides it for cafe pickup
   assert.match(adminJs, /top: 0\.5/);
   assert.match(adminJs, /pitchY: 2/);
   assert.match(adminJs, /Cafe pickup orders do not get a mailing label/);
+  assert.match(adminJs, /withholdOverflowingLabels/);
+  assert.match(adminJs, /left off the sheet/);
+  assert.match(adminHtml, /data-label-warning/);
   const printer = adminJs.slice(adminJs.indexOf('function printMailingLabels'), adminJs.indexOf('function loadStock'));
   assert.doesNotMatch(printer, /setStatus/);
   assert.doesNotMatch(printer, /\/status/);

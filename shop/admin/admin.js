@@ -278,25 +278,69 @@
     ]);
   }
 
+  function labelOverflows(node) {
+    return node.scrollHeight > node.clientHeight + 1;
+  }
+
+  /* Shrink the ship-to text down to 8pt. Returns true when it still does not fit. */
   function fitLabel(node) {
     var to = node.querySelector('.to');
-    if (!to || !node.clientHeight) return;
+    if (!to || !node.clientHeight) return true;
     var size = 11;
     to.style.fontSize = size + 'pt';
-    while (node.scrollHeight > node.clientHeight + 1 && size > 8) {
+    while (labelOverflows(node) && size > 8) {
       size -= 0.5;
       to.style.fontSize = size + 'pt';
     }
+    return labelOverflows(node);
+  }
+
+  function skippedLabelText(node) {
+    var nameEl = node.querySelector('.to .name');
+    var metaEl = node.querySelector('.meta');
+    var name = nameEl ? nameEl.textContent : 'This order';
+    var meta = metaEl ? metaEl.textContent : '';
+    var order = meta.indexOf('Order ') === -1 ? '' : meta.slice(meta.indexOf('Order '));
+    return name + (order ? ', ' + order : '');
+  }
+
+  function showLabelWarning(skipped) {
+    var warning = $('[data-label-warning]');
+    if (!warning) return;
+    if (!skipped.length) {
+      warning.hidden = true;
+      warning.textContent = '';
+      return;
+    }
+    warning.hidden = false;
+    warning.textContent = 'Not printed. The address does not fit on a 4×2 inch label, so it was left off the sheet: '
+      + skipped.map(skippedLabelText).join('; ')
+      + '. Ask the customer for a shorter address before you mail that order.';
+  }
+
+  function withholdOverflowingLabels(box) {
+    document.body.classList.add('measuring-labels');
+    var skipped = [];
+    Array.prototype.forEach.call(box.querySelectorAll('.mail-label'), function (node) {
+      if (fitLabel(node)) skipped.push(node);
+    });
+    document.body.classList.remove('measuring-labels');
+    skipped.forEach(function (node) {
+      var sheet = node.parentNode;
+      node.remove();
+      if (sheet && !sheet.querySelector('.mail-label')) sheet.remove();
+    });
+    return skipped;
   }
 
   function openPrint(nodes) {
     var box = $('[data-slips]');
     box.textContent = '';
     nodes.forEach(function (node) { box.appendChild(node); });
-    if (box.querySelector('.mail-label')) {
-      document.body.classList.add('measuring-labels');
-      Array.prototype.forEach.call(box.querySelectorAll('.mail-label'), fitLabel);
-      document.body.classList.remove('measuring-labels');
+    if (box.querySelector('.label-sheet')) {
+      var skipped = withholdOverflowingLabels(box);
+      showLabelWarning(skipped);
+      if (!box.querySelector('.mail-label')) return;
     }
     document.body.classList.add('printing');
     var done = function () { document.body.classList.remove('printing'); window.removeEventListener('afterprint', done); };
