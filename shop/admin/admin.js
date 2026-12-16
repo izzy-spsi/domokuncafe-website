@@ -119,6 +119,12 @@
     });
   }
 
+  function refreshStoredOrder(order) {
+    return api('/api/admin/orders/' + encodeURIComponent(order.id) + '/refresh', { method: 'POST', body: {} })
+      .then(loadOrders)
+      .catch(function (error) { alert(error.message); });
+  }
+
   function setStatus(order, status, extra) {
     var body = Object.assign({ status: status }, extra || {});
     return api('/api/admin/orders/' + encodeURIComponent(order.id) + '/status', { method: 'POST', body: body })
@@ -132,6 +138,19 @@
     box.appendChild(el('button', { type: 'button', class: 'ghost', text: 'Packing slip', onclick: function () { printSlips([order]); } }));
     if (order.fulfillmentType === 'ship') {
       box.appendChild(el('button', { type: 'button', class: 'ghost', text: 'Mailing label', onclick: function () { printMailingLabels([order]); } }));
+    }
+    if (!order.detailsLoaded) {
+      box.appendChild(el('p', { class: 'small', text: 'Customer details are not stored on this order yet.' }));
+    }
+    if (order.stripeRefresh && order.stripeRefresh.available) {
+      box.appendChild(el('button', {
+        type: 'button',
+        class: 'ghost',
+        text: 'Refresh from Stripe',
+        title: order.stripeRefresh.explanation,
+        onclick: function () { refreshStoredOrder(order); },
+      }));
+      box.appendChild(el('p', { class: 'small', text: order.stripeRefresh.explanation }));
     }
     if (s === 'paid') box.appendChild(el('button', { type: 'button', text: 'Mark packed', onclick: function () { setStatus(order, 'packed'); } }));
     if (s === 'packed' && order.fulfillmentType === 'ship') {
