@@ -49,8 +49,9 @@
           </label>
           <button type="button" data-refresh>Refresh</button>
           <button type="button" data-print-paid>Print slips for all paid</button>
+          <button type="button" data-print-labels>Print mailing labels for packed</button>
         </div>
-        <p class="hint">Flow: <b>paid</b> → <b>packed</b> → <b>shipped</b> (tracking number required) or <b>picked up</b> (cafe pickup orders). “Back” undoes one step.</p>
+        <p class="hint">Flow: <b>paid</b> → <b>packed</b> → <b>shipped</b> (tracking number required) or <b>picked up</b> (cafe pickup orders). For a ship order, print a mailing label (the ship-to address, one 4×6 inch label per page). This page does not buy postage. Buy USPS postage when you pack, then enter the tracking number. Cafe pickup orders do not get a mailing label. “Back” undoes one step.</p>
         <table class="orders">
           <thead><tr><th>Order</th><th>Paid</th><th>Customer</th><th>Items</th><th>Type</th><th>Total</th><th>Status</th><th></th></tr></thead>
           <tbody data-orders></tbody>

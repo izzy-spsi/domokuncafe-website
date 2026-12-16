@@ -112,6 +112,9 @@
     var box = el('div', { class: 'actions' });
     var s = order.fulfillmentStatus;
     box.appendChild(el('button', { type: 'button', class: 'ghost', text: 'Packing slip', onclick: function () { printSlips([order]); } }));
+    if (order.fulfillmentType === 'ship') {
+      box.appendChild(el('button', { type: 'button', class: 'ghost', text: 'Mailing label', onclick: function () { printMailingLabels([order]); } }));
+    }
     if (s === 'paid') box.appendChild(el('button', { type: 'button', text: 'Mark packed', onclick: function () { setStatus(order, 'packed'); } }));
     if (s === 'packed' && order.fulfillmentType === 'ship') {
       var input = el('input', { type: 'text', placeholder: 'USPS tracking number', 'aria-label': 'Tracking number' });
@@ -158,6 +161,11 @@
     if (!paid.length) return alert('No paid orders waiting.');
     printSlips(paid);
   });
+  $('[data-print-labels]').addEventListener('click', function () {
+    var packed = state.orders.filter(function (o) { return o.fulfillmentStatus === 'packed' && o.fulfillmentType === 'ship'; });
+    if (!packed.length) return alert('No packed ship orders waiting. Cafe pickup orders do not get a mailing label.');
+    printMailingLabels(packed);
+  });
 
   // ---- packing slips ----
   function addressLines(a) {
@@ -201,14 +209,49 @@
     ]);
   }
 
-  function printSlips(orders) {
+  function openPrint(nodes) {
     var box = $('[data-slips]');
     box.textContent = '';
-    orders.forEach(function (o) { box.appendChild(slip(o)); });
+    nodes.forEach(function (node) { box.appendChild(node); });
     document.body.classList.add('printing');
     var done = function () { document.body.classList.remove('printing'); window.removeEventListener('afterprint', done); };
     window.addEventListener('afterprint', done);
     window.print();
+  }
+
+  function printSlips(orders) {
+    openPrint(orders.map(slip));
+  }
+
+  function addressBlock(title, lines) {
+    return el('div', { class: title === 'From' ? 'from' : 'to' }, [
+      el('h2', { text: title }),
+    ].concat(lines.map(function (line, index) {
+      return el('div', { class: index === 0 ? 'name' : '', text: line });
+    })));
+  }
+
+  function mailingLabelNode(label) {
+    return el('section', { class: 'mail-label' }, [
+      addressBlock('From', label.from.lines),
+      addressBlock('Ship to', label.to.lines),
+      el('footer', {}, [
+        el('div', { class: 'ref', text: 'Order ' + (label.reference || shortId(label.orderId)) }),
+        el('div', { text: label.orderId || '' }),
+        el('div', { text: label.service || 'USPS Ground Advantage' }),
+        el('div', { text: label.note || 'Postage is not included.' }),
+      ]),
+    ]);
+  }
+
+  function printMailingLabels(orders) {
+    var ship = orders.filter(function (order) { return order.fulfillmentType === 'ship'; });
+    if (!ship.length) return alert('Cafe pickup orders do not get a mailing label.');
+    Promise.all(ship.map(function (order) {
+      return api('/api/admin/orders/' + encodeURIComponent(order.id) + '/mailing-label');
+    })).then(function (labels) {
+      openPrint(labels.map(mailingLabelNode));
+    }).catch(function (error) { alert(error.message); });
   }
 
   // ---- stock ----

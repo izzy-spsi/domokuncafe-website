@@ -9,6 +9,7 @@ Pages:
 - `/shop/cart/` cart (stored in this browser)
 - `/shop/success/` and `/shop/cancel/` Stripe return pages
 - `/shop/shipping/`, `/shop/returns/` (draft), `/shop/privacy/`
+- `/shop/admin/` staff orders (noindex). Prints packing slips and mailing labels. A mailing label is the ship-to address. It does not buy postage. Cafe pickup orders do not get one.
 
 Checkout itself runs on the shop server in `shop-server/`. GitHub Pages cannot create Stripe sessions. See [shop-server/README.md](../shop-server/README.md) for env vars, Railway, and the webhook.
 

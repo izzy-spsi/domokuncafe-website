@@ -162,12 +162,15 @@ Wallets: enable Apple Pay, Google Pay, and Link in the Stripe Dashboard (test mo
 | `POST` | `/api/webhook` | Stripe events. Raw body, signed. |
 | `GET` | `/api/admin/orders` | Staff. Paid orders with customer, address, totals, fulfillment status. |
 | `GET` | `/api/admin/orders/:id` | Staff. One order (`?refresh=1` re-reads fee/net from Stripe). |
+| `GET` | `/api/admin/orders/:id/mailing-label` | Staff. Address label for a ship order (cafe return address and ship-to). Does not buy postage. Pickup orders are refused. |
 | `POST` | `/api/admin/orders/:id/status` | Staff. `{status}`: paid → packed → shipped (`trackingNumber` required) or picked_up (pickup orders). One step back allowed. |
 | `GET` | `/api/admin/inventory` | Staff. Cafe vs home stock, units held in open checkouts, count log. |
 | `POST` | `/api/admin/inventory` | Staff. `{variantId, location: cafe|home, count, reason}` sets a counted level. |
 | `GET` | `/api/admin/export/orders?since=` | Staff. Dashboard export (cents): gross, productRevenue, shipping, tax, stripeFee, net (balance transaction), refunded, per-line royalty, fulfillment status. |
 
-Staff routes need `Authorization: Bearer $ADMIN_TOKEN`. The staff page is `/shop/admin/` on the pages origin (noindex, disallowed in robots.txt); it keeps the token in sessionStorage and prints packing slips (one per page) from the browser.
+Staff routes need `Authorization: Bearer $ADMIN_TOKEN`. The staff page is `/shop/admin/` on the pages origin (noindex, disallowed in robots.txt); it keeps the token in sessionStorage and prints packing slips and mailing labels (one per page) from the browser.
+
+A mailing label is an address label: **Domo Cafe**, 8340 La Palma Ave, Unit R, Buena Park, CA 90620, and the order’s ship-to address. Cafe pickup orders do not get one. The page does not buy postage and does not create a tracking number. Buy USPS Ground Advantage postage when you pack, then mark the order shipped and type the tracking number. The server stores that number. It does not call USPS.
 
 `scripts/sync-orders-to-sps.js` reads the export and, only with `--send`, POSTs it to `$SPS_API_URL/api/domo/merch-orders` (default `http://127.0.0.1:4000`). Without `--send` it is a dry run.
 
@@ -184,6 +187,6 @@ Notify-me addresses are only in the notify file. Nothing sends mail yet. Read th
 7. Set `window.DOMO_SHOP_API_BASE` in `shop/config.js` to the Railway origin before the shop is served from GitHub Pages.
 8. Product photos live in `/shop/img/` (see `shop/README.md`). Checkout uses each variant’s own photo.
 9. Read the draft returns page (`/shop/returns/`) and the privacy page before calling them final. The returns page is marked draft in the UI.
-10. USPS labels are not bought by this server. The checkout line is the customer-facing promise. Buy postage when you pack.
+10. USPS postage is not bought by this server. Staff print a mailing label from `/shop/admin/` (the ship-to address and the cafe return address). Buy postage when you pack, then type the tracking number. Cafe pickup orders do not get a mailing label.
 11. Keep a single replica. Hand-editing `inventory.json` while an order is in flight can race the next write. The first run starts at 50 cafe and 50 home per variant the first time the file is missing. Deleting the file resets stock.
 12. Stay on test keys until a real card should be charged. Live mode needs `STRIPE_ALLOW_LIVE=true`, a live secret key, and a live webhook secret.

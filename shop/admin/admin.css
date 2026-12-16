@@ -46,6 +46,30 @@ th { background: #f4e9dc; font-size: .78rem; text-transform: uppercase; letter-s
 .slip .check { width: 2.2rem; }
 .slip footer { margin-top: 1.4rem; font-size: 11px; border-top: 1px solid #999; padding-top: .5rem; }
 
+/* Address label. One 4×6 inch label per page. Not a postage label. */
+.mail-label {
+  width: 4in;
+  height: 6in;
+  box-sizing: border-box;
+  border: 1.5px dashed #000;
+  margin: 0;
+  padding: 0.28in 0.32in 0.22in;
+  page-break-after: always;
+  break-after: page;
+  display: flex;
+  flex-direction: column;
+  color: #000;
+  background: #fff;
+  font: 12px/1.35 system-ui, sans-serif;
+}
+.mail-label:last-child { page-break-after: auto; break-after: auto; }
+.mail-label h2 { font-size: 9px; letter-spacing: .12em; text-transform: uppercase; margin: 0 0 .15rem; font-weight: 700; }
+.mail-label .from { font-size: 12px; line-height: 1.35; }
+.mail-label .name { font-weight: 700; }
+.mail-label .to { margin: 0.95in 0 0 0.35in; font-size: 18px; line-height: 1.35; }
+.mail-label footer { margin-top: auto; border-top: 1px solid #000; padding-top: 0.12in; font-size: 10px; font-weight: 400; line-height: 1.4; }
+.mail-label .ref { font-size: 13px; font-weight: 800; letter-spacing: .04em; }
+
 @media print {
   body { background: #fff; }
   body.printing .screen { display: none; }

@@ -1,6 +1,8 @@
 /**
- * Staff-only API: orders, fulfillment status, packing-slip data, stock counts,
- * and the JSON export the Domo dashboard reads.
+ * Staff-only API: orders, fulfillment status, packing-slip data, mailing
+ * labels, stock counts, and the JSON export the Domo dashboard reads.
+ *
+ * A mailing label is the ship-to address. This router does not buy postage.
  *
  * Auth: `Authorization: Bearer <ADMIN_TOKEN>`. ADMIN_TOKEN must be at least 24
  * characters. Without it every admin route answers 503, so a missing env var
@@ -10,6 +12,7 @@
 const crypto = require('crypto');
 const express = require('express');
 const { VARIANTS, royaltyRate } = require('./catalog');
+const { mailingLabelForOrder } = require('./mailing-label');
 
 function tokenMatches(given, expected) {
   const a = crypto.createHash('sha256').update(String(given)).digest();
@@ -66,6 +69,23 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
     try {
       await fillMissing(inventory.listOrders());
       res.json({ orders: inventory.listOrders().map((reservation) => adminView(reservation, exportRow)) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get('/orders/:id/mailing-label', async (req, res, next) => {
+    try {
+      let reservation = inventory.get(req.params.id);
+      if (!reservation || reservation.status !== 'fulfilled') return res.status(404).json({ error: 'Order not found.' });
+      if (refreshOrder) {
+        try {
+          reservation = await refreshOrder(req.params.id) || reservation;
+        } catch (error) {
+          console.error('Order refresh failed', req.params.id, error.message);
+        }
+      }
+      res.json(mailingLabelForOrder(adminView(reservation, exportRow)));
     } catch (error) {
       next(error);
     }
