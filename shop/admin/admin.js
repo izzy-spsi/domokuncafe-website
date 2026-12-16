@@ -379,7 +379,7 @@
         el('tbody', {}, rows),
       ]),
       el('p', { text: units + ' set' + (units === 1 ? '' : 's') + ' total. ' + (pickup ? 'Check the name before handing over.' : 'Service: USPS Ground Advantage.') }),
-      el('footer', { text: 'Thank you for supporting Domo Cafe! Questions: info@domokuncafe.com · Damaged item? See domokuncafe.com/shop/returns/. Domo©NHK-TYO1998-2026.' }),
+      el('footer', { text: 'Thank you for supporting Domo Cafe! Questions: info@domokuncafe.com · Damaged item? See shop.domokuncafe.com/shop/returns/. Domo©NHK-TYO1998-2026.' }),
     ]);
   }
 
