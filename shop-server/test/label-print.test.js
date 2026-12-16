@@ -42,10 +42,10 @@ function fakeStripe() {
   };
 }
 
-async function paidOrder(inventory, handleStripeEvent, session) {
+async function paidOrder(inventory, handleStripeEvent, session, location) {
   const held = await inventory.reserve({
     items: [{ variantId: 'pink-classic', qty: 1 }],
-    location: 'home',
+    location: location || 'home',
     cartToken: 'print-' + session.id,
   });
   await inventory.attachSession(held.id, session.id, 'https://checkout.stripe.com/x');
@@ -168,7 +168,8 @@ async function waitFor(cdp, expression) {
   throw new Error('Timed out waiting for ' + expression + ' last=' + JSON.stringify(last));
 }
 
-test('one oversized address stops the whole selected batch', { timeout: 60000, skip: CHROME ? false : 'Chrome is not installed' }, async () => {
+test('one oversized address stops the whole selected batch', { timeout: 60000 }, async () => {
+  assert.ok(CHROME, 'Chrome is required');
   const s = stores();
   const { app, handleStripeEvent } = createApp({
     inventory: s.inventory,
@@ -410,7 +411,8 @@ async function printFittingOrders(count, artifactName) {
   }
 }
 
-test('six fitting labels print on one 5163 sheet and leave four slots blank', { timeout: 60000, skip: CHROME ? false : 'Chrome is not installed' }, async () => {
+test('six fitting labels print on one 5163 sheet and leave four slots blank', { timeout: 60000 }, async () => {
+  assert.ok(CHROME, 'Chrome is required');
   const printed = await printFittingOrders(6, 'avery-5163-six-rerun.png');
   assert.equal(printed.perSheet.length, 1);
   assert.deepEqual(printed.perSheet[0].slice().sort(), [
@@ -424,10 +426,243 @@ test('six fitting labels print on one 5163 sheet and leave four slots blank', { 
   for (let i = 1; i <= 6; i += 1) assert.match(printed.text, new RegExp('Guest ' + i));
 });
 
-test('eleven fitting labels fill one 5163 sheet and put the eleventh on the next', { timeout: 60000, skip: CHROME ? false : 'Chrome is not installed' }, async () => {
+test('eleven fitting labels fill one 5163 sheet and put the eleventh on the next', { timeout: 60000 }, async () => {
+  assert.ok(CHROME, 'Chrome is required');
   const printed = await printFittingOrders(11, 'avery-5163-eleven-rerun.png');
   assert.equal(printed.perSheet.length, 2);
   assert.equal(printed.perSheet[0].length, 10);
   assert.deepEqual(printed.perSheet[1], ['0.15625in 0.5in']);
   for (let i = 1; i <= 11; i += 1) assert.match(printed.text, new RegExp('Guest ' + i));
+});
+
+function postStatus(port, id, body) {
+  const payload = JSON.stringify(body);
+  return new Promise((resolve, reject) => {
+    const req = http.request({
+      hostname: '127.0.0.1',
+      port,
+      method: 'POST',
+      path: '/api/admin/orders/' + id + '/status',
+      headers: {
+        Authorization: 'Bearer ' + TOKEN,
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(payload),
+      },
+    }, (res) => {
+      res.resume();
+      res.on('end', () => resolve(res.statusCode));
+    });
+    req.on('error', reject);
+    req.end(payload);
+  });
+}
+
+async function openStaff(port) {
+  const chrome = await launchChrome();
+  const tab = await openPage(chrome.port, 'http://127.0.0.1:' + port + '/shop/admin/');
+  const page = await connect(tab.webSocketDebuggerUrl);
+  await page.send('Page.enable');
+  await page.send('Runtime.enable');
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1400, deviceScaleFactor: 1, mobile: false });
+  await waitFor(page, 'document.querySelector("[data-login-form]")');
+  await evaluate(page, `(function () {
+    document.querySelector('input[name="token"]').value = ${JSON.stringify(TOKEN)};
+    document.querySelector('[data-login-form]').requestSubmit();
+  })()`);
+  await waitFor(page, 'document.querySelector("[data-orders] tr")');
+  await evaluate(page, 'window.print = function () { window.__printed = (window.__printed || 0) + 1; };');
+  return { chrome, page };
+}
+
+test('changing the filter does not silently print hidden selected orders', { timeout: 60000 }, async () => {
+  assert.ok(CHROME, 'Chrome is required');
+  const s = stores();
+  const { app, handleStripeEvent } = createApp({
+    inventory: s.inventory,
+    notify: s.notify,
+    stripe: fakeStripe(),
+    adminToken: TOKEN,
+    serveStatic: true,
+    automaticTax: false,
+    publicSiteUrl: 'http://127.0.0.1',
+    resendApiKey: '',
+  });
+  const ada = await paidOrder(s.inventory, handleStripeEvent, shipSession('cs_ada', 'Ada Paid', { line1: '1 Ada St', city: 'Irvine', state: 'CA', postal_code: '92618', country: 'US' }));
+  const bea = await paidOrder(s.inventory, handleStripeEvent, shipSession('cs_bea', 'Bea Paid', { line1: '2 Bea St', city: 'Irvine', state: 'CA', postal_code: '92618', country: 'US' }));
+  const cam = await paidOrder(s.inventory, handleStripeEvent, shipSession('cs_cam', 'Cam Packed', { line1: '3 Cam St', city: 'Irvine', state: 'CA', postal_code: '92618', country: 'US' }));
+  const dee = await paidOrder(s.inventory, handleStripeEvent, shipSession('cs_dee', 'Dee Packed', { line1: '4 Dee St', city: 'Irvine', state: 'CA', postal_code: '92618', country: 'US' }));
+  await paidOrder(s.inventory, handleStripeEvent, shipSession('cs_bo', 'Bo Pickup', { line1: '9 Cafe St', city: 'Irvine', state: 'CA', postal_code: '92618', country: 'US' }), 'cafe');
+  const server = await listen(app);
+  const port = server.address().port;
+  const posts = [];
+  server.on('request', (req) => {
+    if (req.method === 'POST' && String(req.url).includes('/status')) posts.push(req.url);
+  });
+  assert.equal(await postStatus(port, cam, { status: 'packed' }), 200);
+  assert.equal(await postStatus(port, dee, { status: 'packed' }), 200);
+  posts.length = 0;
+  let chrome;
+  let page;
+  try {
+    ({ chrome, page } = await openStaff(port));
+    await waitFor(page, 'document.querySelectorAll("[data-orders] tr").length === 5');
+    const pickupDisabled = await evaluate(page, `Array.from(document.querySelectorAll('[data-orders] tr')).some(function (row) {
+      return row.innerText.indexOf('Bo Pickup') !== -1 && row.querySelector('input[type="checkbox"]').disabled && row.innerText.indexOf('Mailing label') === -1;
+    })`);
+    assert.equal(pickupDisabled, true);
+    await evaluate(page, `(function () {
+      document.querySelectorAll('[data-orders] tr').forEach(function (row) {
+        var box = row.querySelector('input[type="checkbox"]');
+        if (!box || box.disabled) return;
+        var want = row.innerText.indexOf('Ada Paid') !== -1 || row.innerText.indexOf('Bea Paid') !== -1;
+        if (want && !box.checked) box.click();
+      });
+    })()`);
+    await evaluate(page, `(function () {
+      var filter = document.querySelector('[data-filter]');
+      filter.value = 'packed';
+      filter.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    const hidden = await evaluate(page, `({
+      note: document.querySelector('[data-hidden-selection]').textContent,
+      noteHidden: document.querySelector('[data-hidden-selection]').hidden,
+      button: document.querySelector('[data-print-labels]').textContent,
+      visibleChecked: Array.from(document.querySelectorAll('[data-orders] tr')).filter(function (row) {
+        var box = row.querySelector('input[type="checkbox"]');
+        return box && box.checked;
+      }).length,
+    })`);
+    assert.equal(hidden.noteHidden, false);
+    assert.match(hidden.note, /hidden by this filter/);
+    assert.match(hidden.note, /Ada Paid/);
+    assert.match(hidden.note, /Bea Paid/);
+    assert.equal(hidden.visibleChecked, 0);
+    assert.equal(hidden.button, 'Print labels for selected (0 shown)');
+    await evaluate(page, 'document.querySelector("[data-select-ship]").click()');
+    const afterAll = await evaluate(page, 'document.querySelector("[data-print-labels]").textContent');
+    assert.equal(afterAll, 'Print labels for selected (2 shown)');
+    const artifactDir = '/opt/cursor/artifacts';
+    if (fs.existsSync(artifactDir)) {
+      const shot = await page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
+      fs.writeFileSync(path.join(artifactDir, 'label-hidden-selection.png'), Buffer.from(shot.data, 'base64'));
+    }
+    await evaluate(page, 'document.querySelector("[data-print-labels]").click()');
+    await waitFor(page, 'window.__printed === 1');
+    const firstPrint = await evaluate(page, `({
+      labels: Array.from(document.querySelectorAll('.mail-label')).map(function (node) { return node.innerText; }).join('\\n'),
+      count: document.querySelectorAll('.mail-label').length,
+    })`);
+    assert.equal(firstPrint.count, 2);
+    assert.match(firstPrint.labels, /Cam Packed/);
+    assert.match(firstPrint.labels, /Dee Packed/);
+    assert.doesNotMatch(firstPrint.labels, /Ada Paid/);
+    assert.doesNotMatch(firstPrint.labels, /Bea Paid/);
+    assert.doesNotMatch(firstPrint.labels, /Bo Pickup/);
+    await evaluate(page, 'document.querySelector("[data-include-hidden]").click()');
+    const included = await evaluate(page, 'document.querySelector("[data-print-labels]").textContent');
+    assert.match(included, /including 2 hidden/);
+    await evaluate(page, 'document.querySelector("[data-print-labels]").click()');
+    await waitFor(page, 'window.__printed === 2');
+    const secondPrint = await evaluate(page, `Array.from(document.querySelectorAll('.mail-label')).map(function (node) { return node.innerText; }).join('\\n')`);
+    assert.match(secondPrint, /Ada Paid/);
+    assert.match(secondPrint, /Bea Paid/);
+    assert.match(secondPrint, /Cam Packed/);
+    assert.match(secondPrint, /Dee Packed/);
+    assert.doesNotMatch(secondPrint, /Bo Pickup/);
+    await evaluate(page, 'document.querySelector("[data-clear-selection]").click()');
+    const cleared = await evaluate(page, `({
+      noteHidden: document.querySelector('[data-hidden-selection]').hidden,
+      includeHidden: document.querySelector('[data-include-hidden-label]').hidden,
+      button: document.querySelector('[data-print-labels]').textContent,
+      checked: Array.from(document.querySelectorAll('[data-orders] input[type="checkbox"]')).filter(function (box) { return box.checked && !box.disabled; }).length,
+    })`);
+    assert.equal(cleared.noteHidden, true);
+    assert.equal(cleared.includeHidden, true);
+    assert.equal(cleared.button, 'Print labels for selected');
+    assert.equal(cleared.checked, 0);
+    assert.deepEqual(posts, []);
+  } finally {
+    if (page) page.ws.close();
+    if (chrome) chrome.chrome.kill();
+    server.close();
+  }
+});
+
+test('a manual six-order subset skips extra ship orders and pickup', { timeout: 60000 }, async () => {
+  assert.ok(CHROME, 'Chrome is required');
+  const s = stores();
+  const { app, handleStripeEvent } = createApp({
+    inventory: s.inventory,
+    notify: s.notify,
+    stripe: fakeStripe(),
+    adminToken: TOKEN,
+    serveStatic: true,
+    automaticTax: false,
+    publicSiteUrl: 'http://127.0.0.1',
+    resendApiKey: '',
+  });
+  for (let i = 1; i <= 8; i += 1) {
+    await paidOrder(s.inventory, handleStripeEvent, shipSession('cs_subset_' + i, 'Subset ' + i, {
+      line1: (300 + i) + ' Oak St',
+      city: 'Irvine',
+      state: 'CA',
+      postal_code: '92618',
+      country: 'US',
+    }));
+  }
+  await paidOrder(s.inventory, handleStripeEvent, shipSession('cs_subset_pick', 'Bo Pickup', {
+    line1: '1 Cafe Ln',
+    city: 'Buena Park',
+    state: 'CA',
+    postal_code: '90620',
+    country: 'US',
+  }), 'cafe');
+  const server = await listen(app);
+  const port = server.address().port;
+  const posts = [];
+  server.on('request', (req) => {
+    if (req.method === 'POST' && String(req.url).includes('/status')) posts.push(req.url);
+  });
+  let chrome;
+  let page;
+  try {
+    ({ chrome, page } = await openStaff(port));
+    await waitFor(page, 'document.querySelectorAll("[data-orders] tr").length === 9');
+    const pickupDisabled = await evaluate(page, `Array.from(document.querySelectorAll('[data-orders] tr')).some(function (row) {
+      return row.innerText.indexOf('Bo Pickup') !== -1 && row.querySelector('input[type="checkbox"]').disabled;
+    })`);
+    assert.equal(pickupDisabled, true);
+    await evaluate(page, `(function () {
+      var want = ['Subset 1', 'Subset 2', 'Subset 3', 'Subset 4', 'Subset 5', 'Subset 6'];
+      document.querySelectorAll('[data-orders] tr').forEach(function (row) {
+        var box = row.querySelector('input[type="checkbox"]');
+        if (!box || box.disabled) return;
+        var on = want.some(function (name) { return row.innerText.indexOf(name) !== -1; });
+        if (on && !box.checked) box.click();
+      });
+    })()`);
+    const button = await evaluate(page, 'document.querySelector("[data-print-labels]").textContent');
+    assert.equal(button, 'Print labels for selected (6)');
+    await evaluate(page, 'document.querySelector("[data-print-labels]").click()');
+    await waitFor(page, 'window.__printed === 1');
+    await page.send('Emulation.setEmulatedMedia', { media: 'print' });
+    const printed = await evaluate(page, `({
+      count: document.querySelectorAll('.mail-label').length,
+      sheets: document.querySelectorAll('.label-sheet').length,
+      text: Array.from(document.querySelectorAll('.mail-label')).map(function (node) { return node.innerText; }).join('\\n'),
+    })`);
+    assert.equal(printed.sheets, 1);
+    assert.equal(printed.count, 6);
+    for (let i = 1; i <= 6; i += 1) assert.match(printed.text, new RegExp('Subset ' + i));
+    assert.doesNotMatch(printed.text, /Subset 7/);
+    assert.doesNotMatch(printed.text, /Subset 8/);
+    assert.doesNotMatch(printed.text, /Bo Pickup/);
+    assert.match(printed.text, /Domo Cafe/);
+    assert.match(printed.text, /Unit R/);
+    assert.deepEqual(posts, []);
+  } finally {
+    if (page) page.ws.close();
+    if (chrome) chrome.chrome.kill();
+    server.close();
+  }
 });
