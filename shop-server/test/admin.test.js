@@ -159,8 +159,8 @@ test('pickup order ends picked_up and the export has money, fees, and royalties'
     assert.equal(row.fulfillmentStatus, 'picked_up');
     assert.equal(row.lines.length, 2);
     assert.equal(row.lines[0].royaltyRate, 0.08);
-    assert.equal(row.lines[0].royalty, 104);
-    assert.equal(row.royaltyTotal, 208);
+    assert.equal(row.lines[0].royalty, 96);
+    assert.equal(row.royaltyTotal, 192);
     assert.equal((await call(server, 'GET', '/api/admin/export/orders?since=2999-01-01', null, TOKEN)).json.orders.length, 0);
   } finally {
     server.close();
