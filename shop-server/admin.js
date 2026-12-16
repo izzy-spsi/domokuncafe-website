@@ -101,6 +101,7 @@ function adminView(reservation, exportRow, stripeConfigured) {
     billingAddress: order.billingAddress || null,
     history: (reservation.fulfillment && reservation.fulfillment.history) || [],
     tracking: (reservation.fulfillment && reservation.fulfillment.tracking) || null,
+    recovered: reservation.recovered || null,
     detailsLoaded: !missingDetails(reservation).includes('customer'),
     missingDetails: missingDetails(reservation),
     missingMessage: missingMessage(reservation, stripeConfigured),
@@ -219,7 +220,9 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
     if (inventory.requireConfirmed) {
       const readiness = inventory.readiness();
       payload.guard = { state: readiness.state, sellable: readiness.sellable, unconfirmed: readiness.unconfirmed };
+      if (inventory.confirmedAfterInfo && inventory.confirmedAfterInfo()) payload.guard.confirmedAfter = inventory.confirmedAfterInfo();
     }
+    if (inventory.salesPaused) payload.salesPaused = true;
     res.json(payload);
   });
 

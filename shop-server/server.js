@@ -133,6 +133,14 @@ function createApp(options = {}) {
   );
   if (requireConfirmed) inventory.requireConfirmed = true;
   const guardOn = Boolean(inventory.requireConfirmed);
+  const salesPaused = options.salesPaused != null
+    ? Boolean(options.salesPaused)
+    : process.env.SHOP_SALES_PAUSED === 'true';
+  if (salesPaused) inventory.salesPaused = true;
+  const confirmedAfter = options.confirmedAfter !== undefined
+    ? options.confirmedAfter
+    : (process.env.INVENTORY_CONFIRMED_AFTER || null);
+  if (confirmedAfter) inventory.setConfirmedAfter(confirmedAfter);
   const notify = options.notify || new NotifyList(process.env.NOTIFY_PATH || path.join(__dirname, 'data', 'notify.json'));
   const stripe = options.stripe !== undefined
     ? options.stripe
@@ -190,6 +198,11 @@ function createApp(options = {}) {
 
   // Guard on: nothing guest-facing can sell, list, or sign up until stock is confirmed.
   function sellableOr503(res) {
+    if (inventory.salesPaused) {
+      res.set('Cache-Control', 'no-store');
+      res.status(503).json({ error: 'The shop is not taking orders right now.' });
+      return false;
+    }
     if (!guardOn) return true;
     const readiness = inventory.readiness();
     if (readiness.sellable) return true;
@@ -199,9 +212,13 @@ function createApp(options = {}) {
   }
 
   app.get('/api/health', (req, res) => {
+    // The pause fields appear only when set, so health is unchanged without them.
+    const pauseFields = {};
+    if (inventory.salesPaused) pauseFields.salesPaused = true;
+    if (inventory.confirmedAfterInfo && inventory.confirmedAfterInfo()) pauseFields.confirmedAfter = inventory.confirmedAfterInfo();
     if (guardOn) {
       const readiness = inventory.readiness();
-      return res.status(readiness.state === 'error' ? 503 : 200).json({
+      return res.status(readiness.state === 'error' ? 503 : 200).json(Object.assign({
         ok: readiness.state !== 'error',
         inventory: readiness.state,
         inventoryGuard: true,
@@ -211,17 +228,19 @@ function createApp(options = {}) {
         automaticTax,
         publicSiteUrl,
         admin: adminToken.length >= 24,
-      });
+      }, pauseFields));
     }
     const inventoryStatus = inventoryState();
-    res.status(inventoryStatus === 'error' ? 503 : 200).json({
+    const body = {
       ok: inventoryStatus !== 'error',
       inventory: inventoryStatus,
       stripe: Boolean(stripe),
       automaticTax,
       publicSiteUrl,
       admin: adminToken.length >= 24,
-    });
+    };
+    if (inventory.salesPaused) Object.assign(body, { sellable: false }, pauseFields);
+    res.status(inventoryStatus === 'error' ? 503 : 200).json(body);
   });
 
   app.get('/api/stock', (req, res) => {
@@ -505,8 +524,19 @@ function createApp(options = {}) {
     if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
       if (object.payment_status !== 'paid' && object.payment_status !== 'no_payment_required') return;
       const reservationId = object.metadata && object.metadata.reservation_id;
-      const result = await inventory.fulfill(reservationId, object.id, event.id);
+      let result = await inventory.fulfill(reservationId, object.id, event.id);
+      if (result.missing && guardOn) result = await recoverMissing(reservationId, object, event.id);
       if (result.missing) throw new Error('Reservation missing for ' + event.type);
+      if (result.recovered) {
+        console.error('Paid order recovered without a reservation (restore?):', reservationId, '- reconcile stock by recount; order email not sent.');
+        try {
+          await inventory.setOrder(reservationId, snapshotFromSession(object));
+          await refreshOrder(reservationId);
+        } catch (error) {
+          console.error('Order snapshot failed', reservationId, error.message);
+        }
+        return;
+      }
       try {
         await inventory.setOrder(reservationId, snapshotFromSession(object));
         await refreshOrder(reservationId);
@@ -534,6 +564,20 @@ function createApp(options = {}) {
       });
       if (result.missing) throw new Error('Reservation missing for refund');
     }
+  }
+
+  async function recoverMissing(reservationId, session, eventId) {
+    const metadata = session.metadata || {};
+    const location = metadata.location;
+    let items;
+    try {
+      items = normalizeItems(JSON.parse(metadata.items || '[]'));
+    } catch (error) {
+      return { missing: true };
+    }
+    const result = await inventory.recoverPaidOrder(reservationId, { sessionId: session.id, location, items, eventId });
+    if (result.exists) return inventory.fulfill(reservationId, session.id, eventId);
+    return result;
   }
 
   async function notifyPaidOrder(reservationId, session) {
@@ -715,6 +759,13 @@ function main() {
   if (!assertInventoryGuard(process.env.STRIPE_SECRET_KEY || '')) process.exit(1);
   if (process.env.INVENTORY_REQUIRE_CONFIRMED === 'true') {
     console.log('Inventory guard on: no default stock; orders wait until every count is confirmed.');
+  }
+  if (process.env.SHOP_SALES_PAUSED === 'true') {
+    console.log('Sales paused (SHOP_SALES_PAUSED=true): no new checkouts; webhooks, sweep, and admin still run.');
+  }
+  if (process.env.INVENTORY_CONFIRMED_AFTER) {
+    const valid = !Number.isNaN(Date.parse(process.env.INVENTORY_CONFIRMED_AFTER));
+    console.log('Recount cutoff INVENTORY_CONFIRMED_AFTER is ' + (valid ? 'set' : 'INVALID (nothing counts as confirmed)') + '.');
   }
   const port = Number(process.env.PORT || 3710);
   const { app, sweep } = createApp();

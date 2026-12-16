@@ -49,7 +49,37 @@ class Inventory {
   constructor(filePath, options = {}) {
     this.filePath = filePath;
     this.requireConfirmed = Boolean(options.requireConfirmed);
+    this.salesPaused = Boolean(options.salesPaused);
+    this.setConfirmedAfter(options.confirmedAfter);
     this.queue = Promise.resolve();
+  }
+
+  /**
+   * Restore pause (SHOP_SALES_PAUSED=true): nothing new can be reserved, whatever
+   * the file says. It lives in the service environment, not in the inventory
+   * file, so a volume restore cannot clear it. Webhooks, the sweep, refunds, and
+   * staff admin keep working so paid orders are not lost.
+   *
+   * Recount cutoff (INVENTORY_CONFIRMED_AFTER=<ISO time>, guard on only): a count
+   * confirmed before the cutoff no longer counts, so a restored file stays
+   * unsellable until all counts are entered again after the cutoff. An
+   * unparseable value fails closed (nothing is confirmed).
+   */
+  setConfirmedAfter(value) {
+    this.confirmedAfterRaw = value == null || value === '' ? null : String(value);
+    if (this.confirmedAfterRaw === null) {
+      this.confirmedAfter = null;
+      return;
+    }
+    const at = Date.parse(this.confirmedAfterRaw);
+    this.confirmedAfter = Number.isNaN(at) ? NaN : at;
+  }
+
+  confirmedAfterInfo() {
+    if (this.confirmedAfterRaw === null) return null;
+    return Number.isNaN(this.confirmedAfter)
+      ? { value: this.confirmedAfterRaw, valid: false }
+      : { value: new Date(this.confirmedAfter).toISOString(), valid: true };
   }
 
   lock(fn) {
@@ -88,7 +118,7 @@ class Inventory {
     }
     const unconfirmed = this.unconfirmedSlots(data);
     const state = unconfirmed.length ? 'unconfirmed' : 'ok';
-    return { state, sellable: state === 'ok', unconfirmed };
+    return { state, sellable: state === 'ok' && !this.salesPaused, unconfirmed };
   }
 
   allSlots() {
@@ -106,12 +136,14 @@ class Inventory {
       const row = data.variants[id];
       const count = row && row[location];
       const at = confirmed[id] && confirmed[id][location];
+      if (this.confirmedAfter !== null && !(typeof at === 'number' && at >= this.confirmedAfter)) return true;
       return !(Number.isInteger(count) && count >= 0 && typeof at === 'number');
     });
   }
 
   /** Throws 503 when the guard is on and stock has not been confirmed. */
   assertSellable(data) {
+    if (this.salesPaused) throw guardError();
     if (!this.requireConfirmed) return;
     if (this.unconfirmedSlots(data).length) throw guardError();
   }
@@ -171,6 +203,7 @@ class Inventory {
 
   reserve({ items, location, cartToken }) {
     return this.lock(() => {
+      if (this.salesPaused) throw guardError();
       if (this.requireConfirmed && !fs.existsSync(this.filePath)) throw guardError();
       const data = this.read();
       this.assertSellable(data);
@@ -268,6 +301,44 @@ class Inventory {
       this.pruneEvents(data);
       this.write(data);
       return { fulfilled: true };
+    });
+  }
+
+  /**
+   * Guard on only. A paid Checkout Session whose reservation is not in the file
+   * (for example it was created after the backup that was restored) is recorded
+   * as a paid order flagged recovered, so it shows in admin instead of failing
+   * its webhook forever. Stock is not changed: the post-restore recount decides
+   * stock. A missing or unreadable file is left alone (the webhook still fails
+   * and Stripe retries), so a lost volume is never hidden by a new file.
+   */
+  recoverPaidOrder(reservationId, { sessionId, location, items, eventId }) {
+    return this.lock(() => {
+      if (!this.requireConfirmed || !fs.existsSync(this.filePath)) return { missing: true };
+      const data = this.read();
+      if (eventId && data.events[eventId]) return { duplicate: true };
+      if (data.reservations[reservationId]) return { exists: true };
+      if (!/^res_[a-f0-9]{6,40}$/.test(String(reservationId || ''))) return { missing: true };
+      if (location !== 'cafe' && location !== 'home') return { missing: true };
+      const at = Date.now();
+      data.reservations[reservationId] = {
+        id: reservationId,
+        status: 'fulfilled',
+        location,
+        cartToken: null,
+        items: items.map((item) => ({ variantId: item.variantId, qty: item.qty })),
+        sessionId: sessionId || null,
+        sessionUrl: null,
+        createdAt: at,
+        fulfilledAt: at,
+        fulfillment: { status: 'paid', history: [{ status: 'paid', at }] },
+        refunded: {},
+        recovered: { at, reason: 'reservation-missing', eventId: eventId || null, stockChanged: false },
+      };
+      if (eventId) data.events[eventId] = at;
+      this.pruneEvents(data);
+      this.write(data);
+      return { recovered: true };
     });
   }
 
@@ -416,6 +487,13 @@ class Inventory {
       }
       reservation.refunded = reservation.refunded || {};
       const already = reservation.refunded[chargeId] || 0;
+      if (reservation.recovered) {
+        // Stock for recovered orders is set by the recount, so a refund records the amount only.
+        if (Number.isInteger(amountRefunded) && amountRefunded > already) reservation.refunded[chargeId] = amountRefunded;
+        if (eventId) data.events[eventId] = Date.now();
+        this.write(data);
+        return { noop: true, recovered: true };
+      }
       if (!Number.isInteger(amountRefunded) || amountRefunded <= already) {
         if (eventId) data.events[eventId] = Date.now();
         this.write(data);
