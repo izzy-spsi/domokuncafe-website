@@ -4,7 +4,7 @@
   'use strict';
 
   var TOKEN_KEY = 'domoShopAdminToken';
-  var state = { orders: [], filter: 'open', selected: {} };
+  var state = { orders: [], filter: 'open', selected: {}, hiddenConsent: null };
   /* Avery 5163. Same inches as shop-server/mailing-label.js AVERY_5163. */
   var SHEET = {
     width: 8.5,
@@ -194,6 +194,18 @@
     return Boolean(box && label && !label.hidden && box.checked);
   }
 
+  /* Consent (Include hidden orders) belongs to the exact set of hidden selected
+   * ship-order IDs it was given for. Any change to that set's members resets it. */
+  function hiddenSetKey(hidden) {
+    return hidden.map(function (order) { return String(order.id); }).sort().join('\n');
+  }
+
+  function resetHiddenConsent() {
+    state.hiddenConsent = null;
+    var include = $('[data-include-hidden]');
+    if (include) include.checked = false;
+  }
+
   function renderHiddenSelection() {
     var hidden = hiddenShipSelected();
     var note = $('[data-hidden-selection]');
@@ -204,7 +216,12 @@
       note.textContent = '';
       includeLabel.hidden = true;
       include.checked = false;
+      state.hiddenConsent = null;
       return;
+    }
+    if (include.checked && state.hiddenConsent !== hiddenSetKey(hidden)) {
+      include.checked = false;
+      state.hiddenConsent = null;
     }
     note.hidden = false;
     includeLabel.hidden = false;
@@ -284,8 +301,7 @@
 
   $('[data-filter]').addEventListener('change', function (event) {
     state.filter = event.target.value;
-    var include = $('[data-include-hidden]');
-    if (include) include.checked = false;
+    resetHiddenConsent();
     renderOrders();
   });
   $('[data-refresh]').addEventListener('click', loadOrders);
@@ -302,11 +318,13 @@
     });
     renderOrders();
   });
-  $('[data-include-hidden]').addEventListener('change', updateSelectedButton);
+  $('[data-include-hidden]').addEventListener('change', function (event) {
+    state.hiddenConsent = event.target.checked ? hiddenSetKey(hiddenShipSelected()) : null;
+    updateSelectedButton();
+  });
   $('[data-clear-selection]').addEventListener('click', function () {
     state.selected = {};
-    var include = $('[data-include-hidden]');
-    if (include) include.checked = false;
+    resetHiddenConsent();
     renderOrders();
   });
   $('[data-print-labels]').addEventListener('click', function () {

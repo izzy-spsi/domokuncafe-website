@@ -666,3 +666,233 @@ test('a manual six-order subset skips extra ship orders and pickup', { timeout: 
     server.close();
   }
 });
+
+test('refresh or a status update that changes the hidden orders resets Include hidden orders', { timeout: 90000 }, async () => {
+  assert.ok(CHROME, 'Chrome is required');
+  const s = stores();
+  const { app, handleStripeEvent } = createApp({
+    inventory: s.inventory,
+    notify: s.notify,
+    stripe: fakeStripe(),
+    adminToken: TOKEN,
+    serveStatic: true,
+    automaticTax: false,
+    publicSiteUrl: 'http://127.0.0.1',
+    resendApiKey: '',
+  });
+  const addr = (n) => ({ line1: n + ' Test St', city: 'Irvine', state: 'CA', postal_code: '92618', country: 'US' });
+  const ada = await paidOrder(s.inventory, handleStripeEvent, shipSession('cs_ada', 'Ada Test', addr(1)));
+  const bea = await paidOrder(s.inventory, handleStripeEvent, shipSession('cs_bea', 'Bea Test', addr(2)));
+  const cam = await paidOrder(s.inventory, handleStripeEvent, shipSession('cs_cam', 'Cam Test', addr(3)));
+  const dee = await paidOrder(s.inventory, handleStripeEvent, shipSession('cs_dee', 'Dee Test', addr(4)));
+  const server = await listen(app);
+  const port = server.address().port;
+  const posts = [];
+  server.on('request', (req) => {
+    if (req.method === 'POST' && String(req.url).includes('/status')) posts.push(req.url);
+  });
+  const move = async (id, body) => assert.equal(await postStatus(port, id, body), 200);
+  const ship = { status: 'shipped', trackingNumber: 'TEST12345', carrier: 'USPS' };
+  await move(cam, { status: 'packed' });
+  await move(dee, { status: 'packed' });
+  posts.length = 0;
+  let chrome;
+  let page;
+  const run = (expression) => evaluate(page, expression);
+  const checkRows = (names) => run(`(function () {
+    document.querySelectorAll('[data-orders] tr').forEach(function (row) {
+      var box = row.querySelector('input[type="checkbox"]');
+      if (!box || box.disabled) return;
+      var want = ${JSON.stringify(names)}.some(function (name) { return row.innerText.indexOf(name) !== -1; });
+      if (want && !box.checked) box.click();
+    });
+  })()`);
+  const setFilter = (value) => run(`(function () {
+    var filter = document.querySelector('[data-filter]');
+    filter.value = ${JSON.stringify(value)};
+    filter.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  const state = () => run(`({
+    note: document.querySelector('[data-hidden-selection]').textContent,
+    includeShown: !document.querySelector('[data-include-hidden-label]').hidden,
+    includeChecked: document.querySelector('[data-include-hidden]').checked,
+    button: document.querySelector('[data-print-labels]').textContent,
+    printed: window.__printed || 0,
+    alerts: window.__alerts || [],
+  })`);
+  const hiddenNames = (note) => ['Ada Test', 'Bea Test', 'Cam Test', 'Dee Test'].filter((name) => note.includes(name)).sort();
+  const refresh = async () => {
+    const before = await run('window.__loads || 0');
+    await run('document.querySelector("[data-refresh]").click()');
+    await waitFor(page, '(window.__loads || 0) > ' + before);
+  };
+  const clickRowButton = (name, text) => run(`(function () {
+    var rows = document.querySelectorAll('[data-orders] tr');
+    for (var i = 0; i < rows.length; i += 1) {
+      if (rows[i].innerText.indexOf(${JSON.stringify(name)}) === -1) continue;
+      var buttons = rows[i].querySelectorAll('button');
+      for (var j = 0; j < buttons.length; j += 1) {
+        if (buttons[j].textContent === ${JSON.stringify(text)}) {
+          var input = rows[i].querySelector('input[type="text"]');
+          if (input) input.value = 'TEST45678';
+          buttons[j].click();
+          return true;
+        }
+      }
+    }
+    return false;
+  })()`);
+  const printLabels = async () => {
+    const before = (await state()).printed;
+    const alertsBeforePrint = (await state()).alerts.length;
+    await run('document.querySelector("[data-print-labels]").click()');
+    await waitFor(page, '(window.__printed || 0) === ' + (before + 1) + ' || (window.__alerts || []).length > ' + alertsBeforePrint);
+    return run(`({
+      printed: window.__printed || 0,
+      alerts: window.__alerts || [],
+      labels: Array.from(document.querySelectorAll('.mail-label')).map(function (node) { return node.innerText; }).join('\\n'),
+    })`);
+  };
+  const consent = async () => {
+    await run('document.querySelector("[data-include-hidden]").click()');
+    const now = await state();
+    assert.equal(now.includeChecked, true);
+    return now;
+  };
+  const startFresh = async (names, filter) => {
+    await run('document.querySelector("[data-clear-selection]").click()');
+    await setFilter('open');
+    await checkRows(names);
+    await setFilter(filter);
+    const now = await state();
+    assert.equal(now.includeShown, true);
+    assert.equal(now.includeChecked, false);
+    return now;
+  };
+  try {
+    ({ chrome, page } = await openStaff(port));
+    await run(`(function () {
+      window.__alerts = [];
+      window.alert = function (message) { window.__alerts.push(String(message)); };
+      window.confirm = function () { return true; };
+      window.__loads = 0;
+      var realFetch = window.fetch;
+      window.fetch = function (url) {
+        var result = realFetch.apply(this, arguments);
+        if (String(url).indexOf('/api/admin/orders') !== -1 && (!arguments[1] || !arguments[1].method || arguments[1].method === 'GET')) {
+          return result.then(function (response) { window.__loads += 1; return response; });
+        }
+        return result;
+      };
+    })()`);
+    await waitFor(page, 'document.querySelectorAll("[data-orders] tr").length === 4');
+
+    // 1. Refresh that returns the same hidden orders keeps consent.
+    let now = await startFresh(['Ada Test', 'Cam Test'], 'packed');
+    assert.deepEqual(hiddenNames(now.note), ['Ada Test']);
+    await consent();
+    await refresh();
+    now = await state();
+    assert.deepEqual(hiddenNames(now.note), ['Ada Test']);
+    assert.equal(now.includeChecked, true, 'same hidden orders after Refresh keep consent');
+    assert.match(now.button, /including 1 hidden/);
+    let printed = await printLabels();
+    assert.match(printed.labels, /Ada Test/);
+    assert.match(printed.labels, /Cam Test/);
+
+    // 2. Refresh, same-count replacement: hidden {Ada} becomes hidden {Cam}.
+    now = await startFresh(['Ada Test', 'Cam Test'], 'packed');
+    assert.deepEqual(hiddenNames(now.note), ['Ada Test']);
+    await consent();
+    await move(ada, { status: 'packed' });
+    await move(cam, ship);
+    await refresh();
+    now = await state();
+    assert.deepEqual(hiddenNames(now.note), ['Cam Test']);
+    assert.equal(now.includeShown, true);
+    assert.equal(now.includeChecked, false, 'same-count replacement of the hidden order resets consent');
+    assert.equal(now.button, 'Print labels for selected (1 shown)');
+    printed = await printLabels();
+    assert.match(printed.labels, /Ada Test/);
+    assert.doesNotMatch(printed.labels, /Cam Test/);
+    await move(cam, { status: 'packed' });
+    await move(ada, { status: 'paid' });
+    await refresh();
+
+    // 3. Refresh, nonempty to a different nonempty set with a smaller count: {Ada, Bea} becomes {Cam}.
+    now = await startFresh(['Ada Test', 'Bea Test', 'Cam Test'], 'packed');
+    assert.deepEqual(hiddenNames(now.note), ['Ada Test', 'Bea Test']);
+    await consent();
+    await move(ada, { status: 'packed' });
+    await move(bea, { status: 'packed' });
+    await move(cam, ship);
+    await refresh();
+    now = await state();
+    assert.deepEqual(hiddenNames(now.note), ['Cam Test']);
+    assert.equal(now.includeChecked, false, 'nonempty-to-nonempty hidden change on Refresh resets consent');
+    printed = await printLabels();
+    assert.match(printed.labels, /Ada Test/);
+    assert.match(printed.labels, /Bea Test/);
+    assert.doesNotMatch(printed.labels, /Cam Test/);
+    await move(cam, { status: 'packed' });
+    await move(ada, { status: 'paid' });
+    await move(bea, { status: 'paid' });
+    await refresh();
+
+    // 4. Status update on this page: a selected shown order joins the hidden set, {Ada, Bea} becomes {Ada, Bea, Dee}.
+    now = await startFresh(['Ada Test', 'Bea Test', 'Dee Test'], 'packed');
+    assert.deepEqual(hiddenNames(now.note), ['Ada Test', 'Bea Test']);
+    await consent();
+    let loads = await run('window.__loads || 0');
+    assert.equal(await clickRowButton('Dee Test', 'Mark shipped'), true);
+    await waitFor(page, '(window.__loads || 0) > ' + loads);
+    now = await state();
+    assert.deepEqual(hiddenNames(now.note), ['Ada Test', 'Bea Test', 'Dee Test']);
+    assert.equal(now.includeChecked, false, 'a hidden order joining after a status update resets consent');
+    const alertsBefore = now.alerts.length;
+    await run('document.querySelector("[data-print-labels]").click()');
+    await waitFor(page, '(window.__alerts || []).length > ' + alertsBefore);
+    now = await state();
+    assert.equal(now.printed, printed.printed, 'nothing printed while every selected order is hidden and consent is reset');
+    assert.match(now.alerts[now.alerts.length - 1], /hidden by this filter/);
+    await move(dee, { status: 'packed' });
+    await refresh();
+
+    // 5. Status update on this page: a hidden order leaves but another stays hidden, {Ada, Bea} becomes {Bea}.
+    //    Ada is packed elsewhere; the page reloads because unselected Dee is marked shipped here.
+    now = await startFresh(['Ada Test', 'Bea Test'], 'packed');
+    assert.deepEqual(hiddenNames(now.note), ['Ada Test', 'Bea Test']);
+    await consent();
+    await move(ada, { status: 'packed' });
+    loads = await run('window.__loads || 0');
+    assert.equal(await clickRowButton('Dee Test', 'Mark shipped'), true);
+    await waitFor(page, '(window.__loads || 0) > ' + loads);
+    now = await state();
+    assert.deepEqual(hiddenNames(now.note), ['Bea Test']);
+    assert.equal(now.includeChecked, false, 'a hidden order leaving while another stays hidden resets consent');
+    printed = await printLabels();
+    assert.match(printed.labels, /Ada Test/);
+    assert.doesNotMatch(printed.labels, /Cam Test/);
+    assert.doesNotMatch(printed.labels, /Bea Test/);
+    assert.doesNotMatch(printed.labels, /Dee Test/);
+    await move(dee, { status: 'packed' });
+    await move(ada, { status: 'paid' });
+    await refresh();
+
+    // Existing resets still hold: filter change and Clear selection.
+    now = await startFresh(['Ada Test', 'Cam Test'], 'packed');
+    await consent();
+    await setFilter('paid');
+    now = await state();
+    assert.equal(now.includeChecked, false, 'filter change resets consent');
+    await consent();
+    await run('document.querySelector("[data-clear-selection]").click()');
+    now = await state();
+    assert.equal(now.includeChecked, false, 'Clear selection resets consent');
+    assert.equal(now.includeShown, false);
+  } finally {
+    if (page) page.ws.close();
+    if (chrome) chrome.chrome.kill();
+    server.close();
+  }
+});
