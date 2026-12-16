@@ -282,13 +282,14 @@
     return node.scrollHeight > node.clientHeight + 1;
   }
 
-  /* Shrink the ship-to text down to 8pt. Returns true when it still does not fit. */
+  /* 11pt is the smallest Arial size whose shortest lowercase letter is at least 0.080 inch. Returns true when the address still does not fit. */
   function fitLabel(node) {
     var to = node.querySelector('.to');
     if (!to || !node.clientHeight) return true;
+    var minPt = 11;
     var size = 11;
     to.style.fontSize = size + 'pt';
-    while (labelOverflows(node) && size > 8) {
+    while (labelOverflows(node) && size > minPt) {
       size -= 0.5;
       to.style.fontSize = size + 'pt';
     }

@@ -319,7 +319,62 @@ async function printFittingOrders(count, artifactName) {
     await evaluate(page, 'window.print = function () { window.__printed = (window.__printed || 0) + 1; }; document.querySelector("[data-select-ship]").click();');
     await evaluate(page, 'document.querySelector("[data-print-labels]").click()');
     await waitFor(page, 'window.__printed === 1');
+    await page.send('Emulation.setEmulatedMedia', { media: 'print' });
     const printed = await evaluate(page, `({
+      glyphs: (function () {
+        var inch = document.createElement('div');
+        inch.style.cssText = 'width:1in;height:1in;position:absolute;left:0;top:0';
+        document.body.appendChild(inch);
+        var inchPx = inch.getBoundingClientRect().height;
+        inch.remove();
+        function ink(font, text) {
+          var scale = 8;
+          var probe = document.createElement('canvas').getContext('2d');
+          probe.font = font;
+          var px = parseFloat((/([\\d.]+)px/.exec(font) || [0, 16])[1]);
+          var width = Math.ceil(probe.measureText(text).width) + 8;
+          var height = Math.ceil(px * 3) + 8;
+          var canvas = document.createElement('canvas');
+          canvas.width = Math.max(width, 8) * scale;
+          canvas.height = height * scale;
+          var ctx = canvas.getContext('2d');
+          ctx.scale(scale, scale);
+          ctx.font = font;
+          ctx.textBaseline = 'alphabetic';
+          ctx.fillStyle = '#000';
+          ctx.fillText(text, 2, Math.ceil(px * 2));
+          var data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+          var minY = canvas.height;
+          var maxY = -1;
+          for (var y = 0; y < canvas.height; y++) {
+            for (var x = 0; x < canvas.width; x++) {
+              if (data[(y * canvas.width + x) * 4 + 3] > 16) {
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+              }
+            }
+          }
+          return maxY < 0 ? 0 : ((maxY - minY + 1) / scale) / inchPx;
+        }
+        function fontOf(el) {
+          var s = getComputedStyle(el);
+          return s.fontStyle + ' ' + s.fontWeight + ' ' + s.fontSize + ' ' + s.fontFamily;
+        }
+        function minOf(el) {
+          var font = fontOf(el);
+          var min = Infinity;
+          'acemnorsuvwxz'.split('').forEach(function (ch) {
+            var h = ink(font, ch);
+            if (h < min) min = h;
+          });
+          return { fontSize: getComputedStyle(el).fontSize, minLower: min };
+        }
+        return {
+          from: minOf(document.querySelector('.from div:not(.name)')),
+          to: minOf(document.querySelector('.to div:not(.name)')),
+          toName: minOf(document.querySelector('.to .name')),
+        };
+      })(),
       warningHidden: document.querySelector('[data-label-warning]').hidden,
       warning: document.querySelector('[data-label-warning]').textContent,
       prints: window.__printed || 0,
@@ -328,9 +383,13 @@ async function printFittingOrders(count, artifactName) {
       }),
       text: Array.from(document.querySelectorAll('.mail-label')).map(function (node) { return node.innerText; }).join('\\n'),
     })`);
+    console.log('rendered lowercase inches', JSON.stringify(printed.glyphs));
     assert.equal(printed.warningHidden, true);
     assert.equal(printed.warning, '');
     assert.equal(printed.prints, 1);
+    assert.ok(printed.glyphs.from.minLower >= 0.08, 'return address ' + printed.glyphs.from.minLower);
+    assert.ok(printed.glyphs.to.minLower >= 0.08, 'ship-to ' + printed.glyphs.to.minLower);
+    assert.ok(printed.glyphs.toName.minLower >= 0.08, 'ship-to name ' + printed.glyphs.toName.minLower);
     assert.equal(printed.perSheet.flat().length, count);
     assert.match(printed.text, /Domo Cafe/);
     assert.match(printed.text, /Unit R/);
@@ -340,7 +399,6 @@ async function printFittingOrders(count, artifactName) {
     assert.deepEqual(posts, []);
     const artifactDir = '/opt/cursor/artifacts';
     if (artifactName && fs.existsSync(artifactDir)) {
-      await page.send('Emulation.setEmulatedMedia', { media: 'print' });
       const shot = await page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
       fs.writeFileSync(path.join(artifactDir, artifactName), Buffer.from(shot.data, 'base64'));
     }
