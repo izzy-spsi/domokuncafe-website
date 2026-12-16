@@ -77,4 +77,63 @@ function mailingLabelForOrder(order) {
   };
 }
 
-module.exports = { mailingLabelForOrder, orderReference, shipToLines };
+/**
+ * Avery 5163 sheet. Avery's template page lists these as 2" x 4" shipping
+ * labels, 10 per sheet (https://www.avery.com/templates/5163). The blank
+ * template PDF is US Letter, 8.5 x 11 inches.
+ *
+ * Avery's help page tells you to read margins and pitch from Word's
+ * Mailings > Labels > Options > Details for Avery US Letter 5163. Those
+ * details, which also sum exactly to a letter page, are:
+ * label 4 in wide by 2 in tall, 2 across and 5 down, top margin 0.5 in,
+ * side margin 0.15625 in, horizontal pitch 4.1875 in, vertical pitch 2 in.
+ * The template page itself does not print the margin numbers.
+ */
+const AVERY_5163 = Object.freeze({
+  name: '5163',
+  pageWidthIn: 8.5,
+  pageHeightIn: 11,
+  labelWidthIn: 4,
+  labelHeightIn: 2,
+  columns: 2,
+  rows: 5,
+  topMarginIn: 0.5,
+  sideMarginIn: 0.15625,
+  horizontalPitchIn: 4.1875,
+  verticalPitchIn: 2,
+});
+
+function roundInches(value) {
+  return Math.round(value * 100000) / 100000;
+}
+
+/** Positions for `count` labels. Empty slots are omitted, so a short page stays blank there. */
+function layoutLabelPages(count) {
+  const perSheet = AVERY_5163.columns * AVERY_5163.rows;
+  const n = Number.isInteger(count) && count > 0 ? count : 0;
+  const pages = [];
+  for (let i = 0; i < n; i += 1) {
+    const pageIndex = Math.floor(i / perSheet);
+    const slot = i % perSheet;
+    const column = slot % AVERY_5163.columns;
+    const row = Math.floor(slot / AVERY_5163.columns);
+    if (!pages[pageIndex]) pages[pageIndex] = [];
+    pages[pageIndex].push({
+      index: i,
+      slot,
+      column,
+      row,
+      leftIn: roundInches(AVERY_5163.sideMarginIn + column * AVERY_5163.horizontalPitchIn),
+      topIn: roundInches(AVERY_5163.topMarginIn + row * AVERY_5163.verticalPitchIn),
+    });
+  }
+  return pages;
+}
+
+module.exports = {
+  mailingLabelForOrder,
+  orderReference,
+  shipToLines,
+  AVERY_5163,
+  layoutLabelPages,
+};

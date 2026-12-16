@@ -8,7 +8,7 @@ const { Inventory } = require('../inventory');
 const { NotifyList } = require('../notify');
 const { createApp } = require('../server');
 const { PICKUP_ADDRESS } = require('../catalog');
-const { mailingLabelForOrder } = require('../mailing-label');
+const { mailingLabelForOrder, AVERY_5163, layoutLabelPages } = require('../mailing-label');
 
 const TOKEN = 'test-admin-token-0123456789abcdef';
 
@@ -218,14 +218,85 @@ test('staff can fetch a mailing label for a ship order and not for pickup', asyn
   }
 });
 
+test('a long ship-to address is kept in full', () => {
+  const line1 = '12345 North Santa Fe Springs Commercial Boulevard';
+  const label = mailingLabelForOrder({
+    id: 'res_longaddress0001',
+    fulfillmentType: 'ship',
+    shippingAddress: {
+      name: 'Christopher Jonathan Montgomery-Williams',
+      line1,
+      line2: 'Building C, Suite 440, Mail Stop 12',
+      city: 'Rancho Santa Margarita',
+      state: 'CA',
+      postalCode: '92688-1234',
+      country: 'US',
+    },
+  });
+  assert.equal(label.to.lines[1], line1);
+  assert.equal(label.to.lines[2], 'Building C, Suite 440, Mail Stop 12');
+  assert.match(label.to.lines.join('\n'), /92688-1234/);
+  assert.equal(label.from.lines[0], 'Domo Cafe');
+  assert.doesNotMatch(label.from.lines.join('\n'), /Ste R/);
+});
+
+test('Avery 5163 places six labels on one sheet and overflows the rest', () => {
+  const sheet = AVERY_5163;
+  assert.equal(sheet.name, '5163');
+  assert.equal(sheet.labelWidthIn, 4);
+  assert.equal(sheet.labelHeightIn, 2);
+  assert.equal(sheet.columns * sheet.rows, 10);
+  const across = sheet.sideMarginIn + sheet.labelWidthIn + (sheet.horizontalPitchIn - sheet.labelWidthIn) + sheet.labelWidthIn + sheet.sideMarginIn;
+  const down = sheet.topMarginIn + sheet.rows * sheet.verticalPitchIn + sheet.topMarginIn;
+  assert.equal(across, sheet.pageWidthIn);
+  assert.equal(down, sheet.pageHeightIn);
+
+  const one = layoutLabelPages(1);
+  assert.equal(one.length, 1);
+  assert.equal(one[0].length, 1);
+  assert.equal(one[0][0].leftIn, 0.15625);
+  assert.equal(one[0][0].topIn, 0.5);
+
+  const six = layoutLabelPages(6);
+  assert.equal(six.length, 1);
+  assert.equal(six[0].length, 6);
+  assert.deepEqual(six[0].map((slot) => [slot.column, slot.row]), [[0, 0], [1, 0], [0, 1], [1, 1], [0, 2], [1, 2]]);
+  assert.ok(six[0].every((slot) => slot.row < 3));
+  assert.equal(six[0][1].leftIn, 4.34375);
+  assert.equal(six[0][2].topIn, 2.5);
+
+  const overflow = layoutLabelPages(11);
+  assert.equal(overflow.length, 2);
+  assert.equal(overflow[0].length, 10);
+  assert.equal(overflow[1].length, 1);
+  assert.equal(overflow[1][0].column, 0);
+  assert.equal(overflow[1][0].row, 0);
+  assert.equal(overflow[1][0].topIn, 0.5);
+});
+
 test('staff admin prints a mailing label from text, and hides it for cafe pickup', () => {
   const adminJs = fs.readFileSync(path.join(__dirname, '../../shop/admin/admin.js'), 'utf8');
   const adminHtml = fs.readFileSync(path.join(__dirname, '../../shop/admin/index.html'), 'utf8');
+  const adminCss = fs.readFileSync(path.join(__dirname, '../../shop/admin/admin.css'), 'utf8');
   assert.match(adminJs, /mailing-label/);
   assert.match(adminJs, /fulfillmentType === 'ship'/);
   assert.match(adminJs, /text: line/);
   assert.doesNotMatch(adminJs, /\.innerHTML\s*=/);
-  assert.match(adminHtml, /Print mailing labels for packed/);
-  assert.match(adminHtml, /Unit R|does not buy postage/);
-  assert.match(adminHtml, /Cafe pickup orders do not get a mailing label/);
+  assert.match(adminJs, /side: 0\.15625/);
+  assert.match(adminJs, /pitchX: 4\.1875/);
+  assert.match(adminJs, /top: 0\.5/);
+  assert.match(adminJs, /pitchY: 2/);
+  assert.match(adminJs, /Cafe pickup orders do not get a mailing label/);
+  const printer = adminJs.slice(adminJs.indexOf('function printMailingLabels'), adminJs.indexOf('function loadStock'));
+  assert.doesNotMatch(printer, /setStatus/);
+  assert.doesNotMatch(printer, /\/status/);
+  assert.match(adminHtml, /Print labels for selected/);
+  assert.match(adminHtml, /Avery 5163/);
+  assert.match(adminHtml, /does not buy postage/);
+  assert.match(adminHtml, /does not mark an order shipped/);
+  assert.match(adminHtml, /Cafe pickup orders cannot be selected/);
+  assert.match(adminCss, /width: 4in/);
+  assert.match(adminCss, /height: 2in/);
+  assert.match(adminCss, /size: letter/);
+  assert.match(adminCss, /margin: 0/);
 });

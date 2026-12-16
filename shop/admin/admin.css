@@ -46,32 +46,60 @@ th { background: #f4e9dc; font-size: .78rem; text-transform: uppercase; letter-s
 .slip .check { width: 2.2rem; }
 .slip footer { margin-top: 1.4rem; font-size: 11px; border-top: 1px solid #999; padding-top: .5rem; }
 
-/* Address label. One 4×6 inch label per page. Not a postage label. */
-.mail-label {
-  width: 4in;
-  height: 6in;
-  box-sizing: border-box;
-  border: 1.5px dashed #000;
+input[type="checkbox"] { width: 1rem; height: 1rem; padding: 0; vertical-align: middle; }
+
+/*
+ * Avery 5163 address labels at actual size. Avery lists the stock as
+ * 2" x 4" shipping labels, 10 per sheet. Each label is 4in wide by 2in tall.
+ * Sheet placement: top 0.5in, side 0.15625in, pitch 4.1875in across and 2in down.
+ * Not a postage label. Unused slots are left empty.
+ */
+@page labels {
+  size: letter;
   margin: 0;
-  padding: 0.28in 0.32in 0.22in;
+}
+.label-sheet {
+  page: labels;
+  position: relative;
+  width: 8.5in;
+  height: 11in;
+  overflow: hidden;
   page-break-after: always;
   break-after: page;
+  background: #fff;
+}
+.label-sheet:last-child { page-break-after: auto; break-after: auto; }
+.mail-label {
+  position: absolute;
+  width: 4in;
+  height: 2in;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0.07in 0.12in 0.05in 0.14in;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   color: #000;
-  background: #fff;
-  font: 12px/1.35 system-ui, sans-serif;
+  background: transparent;
+  font: 8pt/1.15 Arial, Helvetica, sans-serif;
 }
-.mail-label:last-child { page-break-after: auto; break-after: auto; }
-.mail-label h2 { font-size: 9px; letter-spacing: .12em; text-transform: uppercase; margin: 0 0 .15rem; font-weight: 700; }
-.mail-label .from { font-size: 12px; line-height: 1.35; }
+.mail-label h2 { font-size: 6.5pt; letter-spacing: .08em; text-transform: uppercase; margin: 0; font-weight: 700; }
+.mail-label .from { font-size: 8pt; line-height: 1.15; }
+.mail-label .to { margin-top: 0.06in; font-size: 11pt; line-height: 1.15; overflow-wrap: anywhere; }
 .mail-label .name { font-weight: 700; }
-.mail-label .to { margin: 0.95in 0 0 0.35in; font-size: 18px; line-height: 1.35; }
-.mail-label footer { margin-top: auto; border-top: 1px solid #000; padding-top: 0.12in; font-size: 10px; font-weight: 400; line-height: 1.4; }
-.mail-label .ref { font-size: 13px; font-weight: 800; letter-spacing: .04em; }
+.mail-label .meta { margin-top: auto; font-size: 7pt; line-height: 1.15; }
+
+body.measuring-labels .slips {
+  display: block;
+  position: fixed;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
 
 @media print {
   body { background: #fff; }
   body.printing .screen { display: none; }
-  body.printing .slips { display: block; }
+  body.printing .slips { display: block; visibility: visible; position: static; }
 }
