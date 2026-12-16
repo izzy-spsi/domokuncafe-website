@@ -48,9 +48,9 @@ function shipToIncomplete(reservation) {
   return !hasName || !cleanText(address.line1) || !cleanText(address.city) || !cleanText(address.state) || !cleanText(address.postalCode);
 }
 
-function stripeRefreshAvailable(reservation) {
+function stripeRefreshAvailable(reservation, stripeConfigured) {
   const order = reservation.order || {};
-  return Boolean(reservation.sessionId || order.sessionId);
+  return Boolean(stripeConfigured) && Boolean(reservation.sessionId || order.sessionId);
 }
 
 function missingDetails(reservation) {
@@ -64,12 +64,14 @@ function missingDetails(reservation) {
   return missing;
 }
 
-function refreshFallback(reservation) {
-  if (stripeRefreshAvailable(reservation)) {
+function refreshFallback(reservation, stripeConfigured) {
+  if (stripeRefreshAvailable(reservation, stripeConfigured)) {
     return ' Use Refresh from Stripe on this order to read it from Stripe and store it here.'
       + ' Refreshing does not send email or change fulfillment status.';
   }
-  const unavailable = ' Stripe refresh is unavailable for this order because no Checkout Session ID is stored.';
+  const unavailable = !stripeConfigured
+    ? ' Stripe refresh is unavailable because Stripe is not configured on this shop server.'
+    : ' Stripe refresh is unavailable for this order because no Checkout Session ID is stored.';
   if (reservation.location === 'cafe') {
     return unavailable + ' Cafe pickup orders stay at the counter and do not get a mailing label.';
   }
@@ -81,14 +83,14 @@ function refreshFallback(reservation) {
     + ' Obtain and verify the full address before handwriting it on an Avery 5163 label.';
 }
 
-function missingMessage(reservation) {
+function missingMessage(reservation, stripeConfigured) {
   const missing = missingDetails(reservation);
   if (!missing.length) return '';
   return 'Not stored on the shop server yet: ' + missing.map((key) => MISSING_TEXT[key]).join('; ')
-    + '.' + refreshFallback(reservation);
+    + '.' + refreshFallback(reservation, stripeConfigured);
 }
 
-function adminView(reservation, exportRow) {
+function adminView(reservation, exportRow, stripeConfigured) {
   const order = reservation.order || {};
   const row = exportRow(reservation);
   return Object.assign(row, {
@@ -101,9 +103,9 @@ function adminView(reservation, exportRow) {
     tracking: (reservation.fulfillment && reservation.fulfillment.tracking) || null,
     detailsLoaded: !missingDetails(reservation).includes('customer'),
     missingDetails: missingDetails(reservation),
-    missingMessage: missingMessage(reservation),
+    missingMessage: missingMessage(reservation, stripeConfigured),
     stripeRefresh: {
-      available: stripeRefreshAvailable(reservation),
+      available: stripeRefreshAvailable(reservation, stripeConfigured),
       explanation: 'Retrieves this order from Stripe and stores the name, email, phone, address, and fee on this shop. It does not send email and does not change fulfillment status.',
     },
   });
@@ -127,18 +129,18 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
   });
 
   router.get('/orders', (req, res) => {
-    res.json({ orders: inventory.listOrders().map((reservation) => adminView(reservation, exportRow)) });
+    res.json({ orders: inventory.listOrders().map((reservation) => adminView(reservation, exportRow, Boolean(stripe))) });
   });
 
   router.get('/orders/:id/mailing-label', (req, res, next) => {
     try {
       const reservation = inventory.get(req.params.id);
       if (!reservation || reservation.status !== 'fulfilled') return res.status(404).json({ error: 'Order not found.' });
-      const view = adminView(reservation, exportRow);
+      const view = adminView(reservation, exportRow, Boolean(stripe));
       if (view.fulfillmentType === 'ship' && view.missingDetails.includes('customer')) {
         return res.status(409).json({
           error: 'Order ' + req.params.id + ' has no complete ship-to address stored yet, so no labels were printed.'
-            + refreshFallback(reservation),
+            + refreshFallback(reservation, Boolean(stripe)),
           missingDetails: view.missingDetails,
         });
       }
@@ -152,7 +154,7 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
   router.get('/orders/:id', (req, res) => {
     const reservation = inventory.get(req.params.id);
     if (!reservation || reservation.status !== 'fulfilled') return res.status(404).json({ error: 'Order not found.' });
-    res.json(adminView(reservation, exportRow));
+    res.json(adminView(reservation, exportRow, Boolean(stripe)));
   });
 
   router.post('/orders/:id/refresh', async (req, res, next) => {
@@ -176,9 +178,9 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
         const error = keptComplete
           ? 'Stripe did not return a complete ship-to address for order ' + req.params.id + '. The stored address was kept and was not replaced or combined with the Stripe address. This refresh did not send email or change fulfillment status.'
           : 'Stripe did not return a complete ship-to address for order ' + req.params.id + '. The stored address was kept and was not combined with the Stripe address. Leave the label batch unprinted, print this order\'s packing slip, and obtain and verify the full address before handwriting it on an Avery 5163 label. This refresh did not send email or change fulfillment status.';
-        return res.status(409).json(Object.assign(adminView(reservation, exportRow), { error }));
+        return res.status(409).json(Object.assign(adminView(reservation, exportRow, Boolean(stripe)), { error }));
       }
-      res.json(adminView(reservation, exportRow));
+      res.json(adminView(reservation, exportRow, Boolean(stripe)));
     } catch (error) {
       next(error);
     }
@@ -195,7 +197,7 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
         carrier: body.carrier,
         note: body.note,
       });
-      res.json(adminView(reservation, exportRow));
+      res.json(adminView(reservation, exportRow, Boolean(stripe)));
     } catch (error) {
       next(error);
     }

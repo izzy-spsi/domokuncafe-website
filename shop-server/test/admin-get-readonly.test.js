@@ -597,3 +597,95 @@ test('fallback wording does not block a complete ship-to or suggest a pickup lab
   assert.equal(pickLabel.status, 400);
   assert.match(pickLabel.json.error, /do not get a mailing label/);
 });
+
+test('rejected refresh does not add a Stripe name to a nameless stored ship-to', async (t) => {
+  const s = stores();
+  const id = await seed(s.inventory, {
+    location: 'home', cs: 'cs_name_gap',
+    snapshot: {
+      sessionId: 'cs_name_gap',
+      paymentIntentId: 'pi_name_gap',
+      shippingAddress: { name: '', line1: '10 Stored St', line2: 'Apt 2', city: 'Testville', state: 'CA', postalCode: '90000', country: 'US' },
+      financials: { stripeFee: 82, net: 1714 },
+    },
+  });
+  const data = JSON.parse(fs.readFileSync(s.inventory.filePath, 'utf8'));
+  delete data.reservations[id].order.customerName;
+  fs.writeFileSync(s.inventory.filePath, JSON.stringify(data));
+
+  const stripe = {
+    checkout: { sessions: { async retrieve(sessionId) {
+      return {
+        id: sessionId,
+        payment_intent: 'pi_name_gap',
+        customer_details: { email: 'buyer@example.com', name: 'Stripe Partial Name', phone: '+15555550100' },
+        collected_information: { shipping_details: { name: '', address: { line1: '', city: 'Otherville', state: 'NY', postal_code: '10001', country: 'US' } } },
+      };
+    } } },
+    paymentIntents: { async retrieve(intentId) {
+      return { id: intentId, metadata: {}, latest_charge: { id: 'ch', amount_refunded: 0, balance_transaction: { id: 'txn', fee: 82, net: 1714 } } };
+    } },
+  };
+  let emails = 0;
+  const { app } = createApp({
+    inventory: s.inventory, notify: s.notify, stripe, adminToken: TOKEN, automaticTax: false,
+    publicSiteUrl: 'http://127.0.0.1', resendApiKey: '',
+    sendOrderMail: async () => { emails += 1; },
+  });
+  const server = await new Promise((resolve) => { const started = app.listen(0, '127.0.0.1', () => resolve(started)); });
+  t.after(() => {
+    server.close();
+    if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
+  });
+
+  const beforeLabel = await call(server, 'GET', '/api/admin/orders/' + id + '/mailing-label', null, TOKEN);
+  assert.equal(beforeLabel.status, 409);
+  const refreshed = await call(server, 'POST', '/api/admin/orders/' + id + '/refresh', {}, TOKEN);
+  assert.equal(refreshed.status, 409);
+  const after = s.inventory.get(id);
+  assert.equal(Object.prototype.hasOwnProperty.call(after.order, 'customerName'), false);
+  assert.equal(after.order.shippingAddress.name, '');
+  assert.equal(after.order.shippingAddress.line1, '10 Stored St');
+  assert.equal((after.fulfillment || {}).status || 'paid', 'paid');
+  const afterLabel = await call(server, 'GET', '/api/admin/orders/' + id + '/mailing-label', null, TOKEN);
+  assert.equal(afterLabel.status, 409);
+  assert.equal(afterLabel.json.to, undefined);
+  assert.equal(emails, 0);
+});
+
+test('incomplete ship-to with a session ID and no Stripe client gets the manual fallback', async (t) => {
+  const s = stores();
+  const id = await seed(s.inventory, {
+    location: 'home', cs: 'cs_no_stripe',
+    snapshot: {
+      sessionId: 'cs_no_stripe',
+      customerName: 'Partial Person',
+      shippingAddress: { name: 'Partial Person', line1: '', city: 'Testville', state: 'CA', postalCode: '90000', country: 'US' },
+      financials: { stripeFee: 82, net: 1714 },
+    },
+  });
+  const { app } = createApp({
+    inventory: s.inventory, notify: s.notify, stripe: null, adminToken: TOKEN, automaticTax: false,
+    publicSiteUrl: 'http://127.0.0.1', resendApiKey: '',
+    sendOrderMail: async () => {},
+  });
+  const server = await new Promise((resolve) => { const started = app.listen(0, '127.0.0.1', () => resolve(started)); });
+  t.after(() => {
+    server.close();
+    if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
+  });
+  const detail = await call(server, 'GET', '/api/admin/orders/' + id, null, TOKEN);
+  assert.equal(detail.status, 200);
+  assert.equal(detail.json.stripeRefresh.available, false);
+  assert.match(detail.json.missingMessage, /Stripe is not configured/);
+  assert.doesNotMatch(detail.json.missingMessage, /Use Refresh from Stripe/);
+  assert.match(detail.json.missingMessage, /Obtain and verify the full address before handwriting/);
+  const label = await call(server, 'GET', '/api/admin/orders/' + id + '/mailing-label', null, TOKEN);
+  assert.equal(label.status, 409);
+  assert.match(label.json.error, /Stripe is not configured/);
+  assert.match(label.json.error, /Obtain and verify the full address before handwriting/);
+  assert.doesNotMatch(label.json.error, /Use Refresh from Stripe/);
+  const refreshed = await call(server, 'POST', '/api/admin/orders/' + id + '/refresh', {}, TOKEN);
+  assert.equal(refreshed.status, 503);
+  assert.equal(s.inventory.get(id).order.shippingAddress.line1, '');
+});

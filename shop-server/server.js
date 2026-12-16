@@ -557,7 +557,11 @@ function snapshotShipToComplete(snapshot) {
         snapshot.shippingAddress = Object.prototype.hasOwnProperty.call(stored, 'shippingAddress')
           ? stored.shippingAddress
           : null;
-        if (Object.prototype.hasOwnProperty.call(stored, 'customerName')) snapshot.customerName = stored.customerName;
+        // Restore the stored name even when it was never stored, so a Stripe
+        // customer name cannot complete an otherwise nameless ship-to.
+        snapshot.customerName = Object.prototype.hasOwnProperty.call(stored, 'customerName')
+          ? stored.customerName
+          : undefined;
         addressRefreshRejected = true;
       }
       reservation = await inventory.setOrder(reservationId, snapshot);
