@@ -18,6 +18,19 @@ function seed() {
   return { variants, reservations: {}, events: {} };
 }
 
+// With the guard on, a missing file means no stock at all, never the defaults.
+function emptyState() {
+  return { variants: {}, reservations: {}, events: {}, confirmed: {} };
+}
+
+function guardError() {
+  const error = new Error('The shop is not taking orders right now.');
+  error.status = 503;
+  error.public = true;
+  error.inventoryGuard = true;
+  return error;
+}
+
 function unitsForAmount(qty, amount, refunded) {
   if (!Number.isInteger(qty) || qty < 0) return 0;
   if (!Number.isInteger(amount) || amount <= 0) return 0;
@@ -27,8 +40,15 @@ function unitsForAmount(qty, amount, refunded) {
 }
 
 class Inventory {
-  constructor(filePath) {
+  /**
+   * options.requireConfirmed (production guard, INVENTORY_REQUIRE_CONFIRMED=true):
+   * a missing file is not seeded with CAFE_INITIAL/HOME_INITIAL, and nothing can
+   * be reserved until every variant and location has a count set through
+   * setStock while the guard is on. Off by default, so staging keeps the seed.
+   */
+  constructor(filePath, options = {}) {
     this.filePath = filePath;
+    this.requireConfirmed = Boolean(options.requireConfirmed);
     this.queue = Promise.resolve();
   }
 
@@ -48,9 +68,52 @@ class Inventory {
       data.events = data.events || {};
       return data;
     } catch (error) {
-      if (error.code === 'ENOENT') return seed();
+      if (error.code === 'ENOENT') return this.requireConfirmed ? emptyState() : seed();
       throw error;
     }
+  }
+
+  /**
+   * Guard state: 'ok' (file present, every variant/location confirmed),
+   * 'uninitialized' (no file), 'unconfirmed' (file present, some count never
+   * confirmed, e.g. a seeded or staging file), 'error' (unreadable).
+   */
+  readiness() {
+    if (!fs.existsSync(this.filePath)) return { state: 'uninitialized', sellable: false, unconfirmed: this.allSlots() };
+    let data;
+    try {
+      data = this.read();
+    } catch (error) {
+      return { state: 'error', sellable: false, unconfirmed: [] };
+    }
+    const unconfirmed = this.unconfirmedSlots(data);
+    const state = unconfirmed.length ? 'unconfirmed' : 'ok';
+    return { state, sellable: state === 'ok', unconfirmed };
+  }
+
+  allSlots() {
+    const slots = [];
+    for (const id of Object.keys(VARIANTS)) {
+      for (const location of ['cafe', 'home']) slots.push(id + ':' + location);
+    }
+    return slots;
+  }
+
+  unconfirmedSlots(data) {
+    const confirmed = (data && data.confirmed) || {};
+    return this.allSlots().filter((slot) => {
+      const [id, location] = slot.split(':');
+      const row = data.variants[id];
+      const count = row && row[location];
+      const at = confirmed[id] && confirmed[id][location];
+      return !(Number.isInteger(count) && count >= 0 && typeof at === 'number');
+    });
+  }
+
+  /** Throws 503 when the guard is on and stock has not been confirmed. */
+  assertSellable(data) {
+    if (!this.requireConfirmed) return;
+    if (this.unconfirmedSlots(data).length) throw guardError();
   }
 
   write(data) {
@@ -108,7 +171,9 @@ class Inventory {
 
   reserve({ items, location, cartToken }) {
     return this.lock(() => {
+      if (this.requireConfirmed && !fs.existsSync(this.filePath)) throw guardError();
       const data = this.read();
+      this.assertSellable(data);
       for (const item of items) {
         const row = data.variants[item.variantId];
         const have = row && typeof row[location] === 'number' ? row[location] : 0;
@@ -305,9 +370,14 @@ class Inventory {
       if (!data.variants[variantId]) data.variants[variantId] = { cafe: 0, home: 0 };
       const before = data.variants[variantId][location] || 0;
       data.variants[variantId][location] = count;
+      const at = Date.now();
       data.adjustments = (data.adjustments || []).concat([{
-        at: Date.now(), variantId, location, before, after: count, reason: String(reason || '').slice(0, 200),
+        at, variantId, location, before, after: count, reason: String(reason || '').slice(0, 200),
       }]).slice(-500);
+      if (this.requireConfirmed) {
+        data.confirmed = data.confirmed || {};
+        data.confirmed[variantId] = Object.assign({}, data.confirmed[variantId], { [location]: at });
+      }
       this.write(data);
       return { variantId, location, before, after: count };
     });
@@ -398,4 +468,4 @@ class Inventory {
   }
 }
 
-module.exports = { Inventory, seed, unitsForAmount };
+module.exports = { Inventory, seed, emptyState, unitsForAmount };

@@ -62,6 +62,14 @@ function assertTestKey(key) {
   process.exit(1);
 }
 
+// A live key takes real money, so it also needs the inventory guard on.
+function assertInventoryGuard(key, env = process.env) {
+  if (!key || key.startsWith('sk_test_') || key.startsWith('rk_test_')) return true;
+  if (env.INVENTORY_REQUIRE_CONFIRMED === 'true') return true;
+  console.error('A live STRIPE_SECRET_KEY needs INVENTORY_REQUIRE_CONFIRMED=true. Refusing to start.');
+  return false;
+}
+
 function httpError(status, message, extra) {
   const error = new Error(message);
   error.status = status;
@@ -116,7 +124,15 @@ function createApp(options = {}) {
   const serveStatic = options.serveStatic != null
     ? options.serveStatic
     : process.env.SERVE_STATIC === 'true';
-  const inventory = options.inventory || new Inventory(process.env.INVENTORY_PATH || path.join(__dirname, 'data', 'inventory.json'));
+  const requireConfirmed = options.requireConfirmedInventory != null
+    ? Boolean(options.requireConfirmedInventory)
+    : process.env.INVENTORY_REQUIRE_CONFIRMED === 'true';
+  const inventory = options.inventory || new Inventory(
+    process.env.INVENTORY_PATH || path.join(__dirname, 'data', 'inventory.json'),
+    { requireConfirmed },
+  );
+  if (requireConfirmed) inventory.requireConfirmed = true;
+  const guardOn = Boolean(inventory.requireConfirmed);
   const notify = options.notify || new NotifyList(process.env.NOTIFY_PATH || path.join(__dirname, 'data', 'notify.json'));
   const stripe = options.stripe !== undefined
     ? options.stripe
@@ -172,7 +188,31 @@ function createApp(options = {}) {
     }
   }
 
+  // Guard on: nothing guest-facing can sell, list, or sign up until stock is confirmed.
+  function sellableOr503(res) {
+    if (!guardOn) return true;
+    const readiness = inventory.readiness();
+    if (readiness.sellable) return true;
+    res.set('Cache-Control', 'no-store');
+    res.status(503).json({ error: 'The shop is not taking orders right now.' });
+    return false;
+  }
+
   app.get('/api/health', (req, res) => {
+    if (guardOn) {
+      const readiness = inventory.readiness();
+      return res.status(readiness.state === 'error' ? 503 : 200).json({
+        ok: readiness.state !== 'error',
+        inventory: readiness.state,
+        inventoryGuard: true,
+        sellable: readiness.sellable,
+        unconfirmed: readiness.unconfirmed,
+        stripe: Boolean(stripe),
+        automaticTax,
+        publicSiteUrl,
+        admin: adminToken.length >= 24,
+      });
+    }
     const inventoryStatus = inventoryState();
     res.status(inventoryStatus === 'error' ? 503 : 200).json({
       ok: inventoryStatus !== 'error',
@@ -185,6 +225,7 @@ function createApp(options = {}) {
   });
 
   app.get('/api/stock', (req, res) => {
+    if (!sellableOr503(res)) return;
     res.set('Cache-Control', 'no-store');
     res.json(inventory.publicStock());
   });
@@ -219,6 +260,7 @@ function createApp(options = {}) {
   }));
 
   app.post('/api/notify', async (req, res, next) => {
+    if (!sellableOr503(res)) return;
     try {
       const email = String((req.body && req.body.email) || '').trim();
       const variantId = req.body && req.body.variantId;
@@ -262,6 +304,7 @@ function createApp(options = {}) {
   });
 
   app.post('/api/checkout', async (req, res, next) => {
+    if (!sellableOr503(res)) return;
     try {
       if (!stripe) throw httpError(503, 'Checkout is not configured yet. Set STRIPE_SECRET_KEY on the shop server.');
       const body = req.body || {};
@@ -669,6 +712,10 @@ function previewOrder() {
 function main() {
   loadEnvFile();
   assertTestKey(process.env.STRIPE_SECRET_KEY || '');
+  if (!assertInventoryGuard(process.env.STRIPE_SECRET_KEY || '')) process.exit(1);
+  if (process.env.INVENTORY_REQUIRE_CONFIRMED === 'true') {
+    console.log('Inventory guard on: no default stock; orders wait until every count is confirmed.');
+  }
   const port = Number(process.env.PORT || 3710);
   const { app, sweep } = createApp();
   app.listen(port, () => {
@@ -681,4 +728,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { createApp, loadEnvFile, assertTestKey, publicSession, previewOrder };
+module.exports = { createApp, loadEnvFile, assertTestKey, assertInventoryGuard, publicSession, previewOrder };

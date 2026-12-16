@@ -215,7 +215,12 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
       cafeHeldInCheckout: (held[id] && held[id].cafe) || 0,
       homeHeldInCheckout: (held[id] && held[id].home) || 0,
     }));
-    res.json({ variants, adjustments: inventory.adjustments().slice(-50).reverse() });
+    const payload = { variants, adjustments: inventory.adjustments().slice(-50).reverse() };
+    if (inventory.requireConfirmed) {
+      const readiness = inventory.readiness();
+      payload.guard = { state: readiness.state, sellable: readiness.sellable, unconfirmed: readiness.unconfirmed };
+    }
+    res.json(payload);
   });
 
   router.post('/inventory', async (req, res, next) => {

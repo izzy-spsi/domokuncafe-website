@@ -42,6 +42,7 @@ Secrets come only from the environment. Copy `.env.example` to `.env` for local 
 | `ALLOW_CHECKOUT_PREVIEW` | no | `true` enables `/shop/success/?session_id=cs_test_preview` as a sample paid order. Keep `false` in production. |
 | `CORS_ORIGINS` | no | Extra browser origins, comma-separated. `https://domokuncafe.com` and `https://www.domokuncafe.com` are already allowed. |
 | `STRIPE_ALLOW_LIVE` | no | Set `true` only when you mean to charge real cards. |
+| `INVENTORY_REQUIRE_CONFIRMED` | production | `true` turns on the inventory guard: a missing inventory file is never seeded with the 50/50 defaults, and `/api/stock`, `/api/notify`, and `/api/checkout` return 503 until every variant has its cafe and home count set in admin while the guard is on. A corrupt file also returns 503. `/api/health` then reports `inventory` as `ok`, `uninitialized`, `unconfirmed`, or `error`, plus `inventoryGuard` and `sellable`. A live Stripe key refuses to boot without it. Leave unset on staging to keep the seed. |
 
 The browser learns the API origin from `shop/config.js` (`window.DOMO_SHOP_API_BASE`). That value is public. Leave it empty when this server also serves the pages. On GitHub Pages, set it to this service’s Railway origin.
 
