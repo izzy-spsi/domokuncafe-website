@@ -3,14 +3,14 @@
  * The server re-prices every checkout. This file is for display only.
  */
 window.DOMO_CATALOG = {
-  priceCents: 1299,
+  priceCents: 1200,
   shipFlatCents: 495,
   shipFreeMinQty: 2,
   lowStockAt: 20,
   product: {
     id: 'keycap-keychains',
     name: 'Domo Cafe Keycap Keychains',
-    priceLabel: '$12.99',
+    priceLabel: '$12.00',
     href: '/shop/',
   },
   photos: {

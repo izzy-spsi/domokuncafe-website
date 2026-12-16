@@ -89,7 +89,7 @@ test('shipping is 4.95 for one set, free for two, free for pickup, and US-only',
     assert.deepEqual(created[0].shipping_address_collection.allowed_countries, ['US']);
     assert.equal(created[0].phone_number_collection.enabled, true);
     assert.equal(created[0].automatic_tax.enabled, true);
-    assert.equal(created[0].line_items[0].price_data.unit_amount, 1299);
+    assert.equal(created[0].line_items[0].price_data.unit_amount, 1200);
     assert.equal(stores.inventory.publicStock().variants['pink-classic'].home, 49);
     assert.equal(stores.inventory.publicStock().variants['pink-classic'].cafe, 50);
 

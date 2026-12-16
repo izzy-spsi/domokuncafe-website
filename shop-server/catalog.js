@@ -3,7 +3,7 @@
  * Keep ids and prices aligned with /shop/catalog.js.
  */
 
-const PRICE_CENTS = 1299;
+const PRICE_CENTS = 1200;
 const SHIP_FLAT_CENTS = 495;
 const SHIP_FREE_MIN_QTY = 2;
 const CAFE_INITIAL = 50;

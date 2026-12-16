@@ -41,8 +41,8 @@ test('customer and manager emails list both sets, money, and Unit R', () => {
   });
   assert.equal(ship.customer.to, 'hailey@example.com');
   assert.match(ship.customer.subject, /Domo Cafe order res_testorder1/);
-  assert.match(ship.customer.text, /Pink Classic keycap keychain set × 1 at \$12\.99/);
-  assert.match(ship.customer.text, /White Chef keycap keychain set × 1 at \$12\.99/);
+  assert.match(ship.customer.text, /Pink Classic keycap keychain set × 1 at \$12\.00/);
+  assert.match(ship.customer.text, /White Chef keycap keychain set × 1 at \$12\.00/);
   assert.match(ship.customer.text, /free on 2 or more sets — \$0\.00/);
   assert.match(ship.customer.text, /Tax: \$2\.14/);
   assert.match(ship.customer.text, /Total: \$28\.12/);
@@ -78,7 +78,7 @@ test('customer and manager emails list both sets, money, and Unit R', () => {
   }), { adminUrl: 'https://shop.example/shop/admin/' });
   assert.match(pickup.customer.text, /Free cafe pickup/);
   assert.match(pickup.customer.text, /8340 La Palma Ave, Unit R, Buena Park, CA 90620/);
-  assert.match(pickup.customer.text, /\$12\.99/);
+  assert.match(pickup.customer.text, /\$12\.00/);
   assert.match(pickup.alert.text, /Phone: not collected/);
   assert.doesNotMatch(pickup.customer.text, /Ste R/);
 });

@@ -1,6 +1,6 @@
 (function () {
   var catalog = window.DOMO_CATALOG || {
-    priceCents: 1299,
+    priceCents: 1200,
     shipFlatCents: 495,
     shipFreeMinQty: 2,
     lowStockAt: 20,
