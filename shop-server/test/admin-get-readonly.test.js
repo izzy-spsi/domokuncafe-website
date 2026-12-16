@@ -386,13 +386,13 @@ test('a complete ship-to prints without order.sessionId, and no session ID gets 
   assert.equal(blocked.json.missingDetails.includes('customer'), true);
   assert.equal(blocked.json.stripeRefresh.available, false);
   assert.match(blocked.json.missingMessage, /Stripe refresh is unavailable/);
-  assert.match(blocked.json.missingMessage, /handwrite the address/);
+  assert.match(blocked.json.missingMessage, /handwriting it on an Avery 5163 label/);
   assert.doesNotMatch(blocked.json.missingMessage, /Use Refresh from Stripe/);
   const blockedLabel = await call(server, 'GET', '/api/admin/orders/' + incompleteNoSessionAnywhere + '/mailing-label', null, TOKEN);
   assert.equal(blockedLabel.status, 409);
   assert.match(blockedLabel.json.error, /no labels were printed/);
   assert.match(blockedLabel.json.error, /Stripe refresh is unavailable/);
-  assert.match(blockedLabel.json.error, /handwrite the address/);
+  assert.match(blockedLabel.json.error, /handwriting it on an Avery 5163 label/);
   assert.equal(blockedLabel.json.to, undefined);
 
   const beforePartial = await call(server, 'GET', '/api/admin/orders/' + partialWithSession + '/mailing-label', null, TOKEN);
@@ -472,4 +472,128 @@ test('refresh repairs a partial ship-to when only order.sessionId is stored', as
   assert.equal(afterLabel.status, 200);
   assert.equal(afterLabel.json.to.lines[1], '4 Order Session Rd');
   assert.equal(emails, 0);
+});
+
+test('refresh keeps a stored ship-to when Stripe returns null or partial shipping', async (t) => {
+  const complete = { name: 'Stored Complete', line1: '10 Stored St', line2: 'Apt 2', city: 'Testville', state: 'CA', postalCode: '90000', country: 'US' };
+  const partial = { name: 'Stored Partial', line1: '20 Partial St', line2: '', city: 'Testville', state: 'CA', postalCode: '', country: 'US' };
+
+  async function run(storedKind, stripeKind) {
+    const s = stores();
+    const cs = 'cs_safe_' + storedKind + '_' + stripeKind;
+    const id = await seed(s.inventory, {
+      location: 'home', cs,
+      snapshot: {
+        sessionId: cs,
+        paymentIntentId: 'pi_' + cs,
+        customerName: storedKind === 'complete' ? complete.name : partial.name,
+        shippingAddress: storedKind === 'complete' ? complete : partial,
+        financials: { stripeFee: 82, net: 1714 },
+      },
+    });
+    const stripe = {
+      checkout: { sessions: { async retrieve(sessionId) {
+        const base = { id: sessionId, payment_intent: 'pi_' + cs, customer_details: { email: 'buyer@example.com', name: 'Stripe Name', phone: '+15555550100' } };
+        if (stripeKind === 'null') return base;
+        if (stripeKind === 'partial') {
+          base.collected_information = { shipping_details: { name: 'Stripe Partial', address: { line1: '', city: 'Otherville', state: 'NY', postal_code: '10001', country: 'US' } } };
+          return base;
+        }
+        base.collected_information = { shipping_details: { name: 'Stripe Complete', address: { line1: '30 Stripe Ave', city: 'Stripeville', state: 'NV', postal_code: '89000', country: 'US' } } };
+        return base;
+      } } },
+      paymentIntents: { async retrieve(intentId) {
+        return { id: intentId, metadata: {}, latest_charge: { id: 'ch', amount_refunded: 0, balance_transaction: { id: 'txn', fee: 82, net: 1714 } } };
+      } },
+    };
+    let emails = 0;
+    const { app } = createApp({
+      inventory: s.inventory, notify: s.notify, stripe, adminToken: TOKEN, automaticTax: false,
+      publicSiteUrl: 'http://127.0.0.1', resendApiKey: '',
+      sendOrderMail: async () => { emails += 1; },
+    });
+    const server = await new Promise((resolve) => { const started = app.listen(0, '127.0.0.1', () => resolve(started)); });
+    t.after(() => {
+      server.close();
+      if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
+    });
+    const refreshed = await call(server, 'POST', '/api/admin/orders/' + id + '/refresh', {}, TOKEN);
+    const label = await call(server, 'GET', '/api/admin/orders/' + id + '/mailing-label', null, TOKEN);
+    return { refreshed, label, stored: s.inventory.get(id), emails, status: (s.inventory.get(id).fulfillment || {}).status || 'paid' };
+  }
+
+  for (const stripeKind of ['null', 'partial']) {
+    const completeCase = await run('complete', stripeKind);
+    assert.equal(completeCase.refreshed.status, 409, stripeKind);
+    assert.match(completeCase.refreshed.json.error, /stored address was kept/);
+    assert.deepEqual(completeCase.stored.order.shippingAddress, complete);
+    assert.equal(completeCase.label.status, 200);
+    assert.equal(completeCase.emails, 0);
+    assert.equal(completeCase.status, 'paid');
+
+    const partialCase = await run('partial', stripeKind);
+    assert.equal(partialCase.refreshed.status, 409, stripeKind);
+    assert.match(partialCase.refreshed.json.error, /obtain and verify the full address before handwriting/i);
+    assert.deepEqual(partialCase.stored.order.shippingAddress, partial);
+    assert.equal(partialCase.label.status, 409);
+    assert.equal(partialCase.emails, 0);
+  }
+
+  const repaired = await run('partial', 'complete');
+  assert.equal(repaired.refreshed.status, 200);
+  assert.equal(repaired.stored.order.shippingAddress.line1, '30 Stripe Ave');
+  assert.equal(repaired.label.status, 200);
+});
+
+test('fallback wording does not block a complete ship-to or suggest a pickup label', async (t) => {
+  const s = stores();
+  const complete = { name: 'Pat Complete', line1: '1 Test Way', city: 'Testville', state: 'CA', postalCode: '90000', country: 'US' };
+  const feesOnly = await seed(s.inventory, {
+    location: 'home', cs: 'cs_fees_only',
+    snapshot: { customerName: 'Pat Complete', shippingAddress: complete },
+  });
+  await clearReservationSession(s.inventory, feesOnly);
+  const incomplete = await seed(s.inventory, {
+    location: 'home', cs: 'cs_incomplete_word',
+    snapshot: { customerName: 'No Line', shippingAddress: { name: 'No Line', line1: '', city: 'Testville', state: 'CA', postalCode: '90000', country: 'US' }, financials: { stripeFee: 1, net: 1 } },
+  });
+  await clearReservationSession(s.inventory, incomplete);
+  const pickup = await seed(s.inventory, {
+    location: 'cafe', cs: 'cs_pickup_none',
+    snapshot: { customerName: 'Pickup Person' },
+  });
+  await clearReservationSession(s.inventory, pickup);
+
+  const { app } = createApp({
+    inventory: s.inventory, notify: s.notify, stripe: null, adminToken: TOKEN, automaticTax: false,
+    publicSiteUrl: 'http://127.0.0.1', resendApiKey: '',
+    sendOrderMail: async () => {},
+  });
+  const server = await new Promise((resolve) => { const started = app.listen(0, '127.0.0.1', () => resolve(started)); });
+  t.after(() => {
+    server.close();
+    if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
+  });
+
+  const fees = await call(server, 'GET', '/api/admin/orders/' + feesOnly, null, TOKEN);
+  assert.deepEqual(fees.json.missingDetails, ['fees']);
+  assert.match(fees.json.missingMessage, /mailing label can still be printed/);
+  assert.doesNotMatch(fees.json.missingMessage, /unprinted/);
+  assert.doesNotMatch(fees.json.missingMessage, /handwrite/);
+  const feesLabel = await call(server, 'GET', '/api/admin/orders/' + feesOnly + '/mailing-label', null, TOKEN);
+  assert.equal(feesLabel.status, 200);
+
+  const bad = await call(server, 'GET', '/api/admin/orders/' + incomplete, null, TOKEN);
+  assert.match(bad.json.missingMessage, /obtain and verify the full address before handwriting/i);
+  const badLabel = await call(server, 'GET', '/api/admin/orders/' + incomplete + '/mailing-label', null, TOKEN);
+  assert.equal(badLabel.status, 409);
+  assert.match(badLabel.json.error, /obtain and verify the full address before handwriting/i);
+
+  const pick = await call(server, 'GET', '/api/admin/orders/' + pickup, null, TOKEN);
+  assert.match(pick.json.missingMessage, /do not get a mailing label/);
+  assert.doesNotMatch(pick.json.missingMessage, /handwrite/);
+  assert.doesNotMatch(pick.json.missingMessage, /Avery/);
+  const pickLabel = await call(server, 'GET', '/api/admin/orders/' + pickup + '/mailing-label', null, TOKEN);
+  assert.equal(pickLabel.status, 400);
+  assert.match(pickLabel.json.error, /do not get a mailing label/);
 });

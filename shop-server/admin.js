@@ -69,8 +69,16 @@ function refreshFallback(reservation) {
     return ' Use Refresh from Stripe on this order to read it from Stripe and store it here.'
       + ' Refreshing does not send email or change fulfillment status.';
   }
-  return ' Stripe refresh is unavailable for this order because no Checkout Session ID is stored.'
-    + ' Leave the label batch unprinted, print this order\'s packing slip, and handwrite the address on an Avery 5163 label.';
+  const unavailable = ' Stripe refresh is unavailable for this order because no Checkout Session ID is stored.';
+  if (reservation.location === 'cafe') {
+    return unavailable + ' Cafe pickup orders stay at the counter and do not get a mailing label.';
+  }
+  if (!shipToIncomplete(reservation)) {
+    return unavailable + ' The stored ship-to address is complete, so this order\'s mailing label can still be printed.';
+  }
+  return unavailable
+    + ' Leave the label batch unprinted and print this order\'s packing slip.'
+    + ' Obtain and verify the full address before handwriting it on an Avery 5163 label.';
 }
 
 function missingMessage(reservation) {
@@ -162,6 +170,13 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
         const error = new Error('Refresh changed fulfillment status.');
         error.status = 500;
         throw error;
+      }
+      if (reservation.addressRefreshRejected) {
+        const keptComplete = reservation.location === 'cafe' ? false : !shipToIncomplete(reservation);
+        const error = keptComplete
+          ? 'Stripe did not return a complete ship-to address for order ' + req.params.id + '. The stored address was kept and was not replaced or combined with the Stripe address. This refresh did not send email or change fulfillment status.'
+          : 'Stripe did not return a complete ship-to address for order ' + req.params.id + '. The stored address was kept and was not combined with the Stripe address. Leave the label batch unprinted, print this order\'s packing slip, and obtain and verify the full address before handwriting it on an Avery 5163 label. This refresh did not send email or change fulfillment status.';
+        return res.status(409).json(Object.assign(adminView(reservation, exportRow), { error }));
       }
       res.json(adminView(reservation, exportRow));
     } catch (error) {

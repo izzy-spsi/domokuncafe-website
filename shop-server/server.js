@@ -516,6 +516,23 @@ function createApp(options = {}) {
     return paymentIntent.metadata && paymentIntent.metadata.reservation_id;
   }
 
+
+function cleanAddressText(value) {
+  return String(value || '').replace(/\s+/g, ' ').trim();
+}
+
+/** A ship-to is complete only as one snapshot: name, line 1, city, state, and postal code. */
+function snapshotShipToComplete(snapshot) {
+  const address = snapshot && snapshot.shippingAddress;
+  if (!address) return false;
+  const hasName = Boolean(cleanAddressText(address.name) || cleanAddressText(snapshot.customerName));
+  return hasName
+    && Boolean(cleanAddressText(address.line1))
+    && Boolean(cleanAddressText(address.city))
+    && Boolean(cleanAddressText(address.state))
+    && Boolean(cleanAddressText(address.postalCode));
+}
+
   /**
    * Copy order details from Stripe. rereadSession re-reads the Checkout session
    * even when a snapshot is stored, so a partial ship-to snapshot can be fixed.
@@ -527,14 +544,31 @@ function createApp(options = {}) {
     const order = reservation.order || {};
     // Staff refresh may only have the Checkout Session ID on the order snapshot.
     const sessionId = reservation.sessionId || order.sessionId;
+    let addressRefreshRejected = false;
     if (sessionId && (!order.sessionId || rereadSession)) {
       const session = await stripe.checkout.sessions.retrieve(sessionId);
-      reservation = await inventory.setOrder(reservationId, snapshotFromSession(session));
+      const snapshot = snapshotFromSession(session);
+      const ship = reservation.location !== 'cafe';
+      // setOrder assigns shippingAddress as a whole. A null or partial Stripe
+      // ship-to must not replace the stored address, and must not be filled in
+      // from stored fields.
+      if (ship && rereadSession && !snapshotShipToComplete(snapshot)) {
+        const stored = reservation.order || {};
+        snapshot.shippingAddress = Object.prototype.hasOwnProperty.call(stored, 'shippingAddress')
+          ? stored.shippingAddress
+          : null;
+        if (Object.prototype.hasOwnProperty.call(stored, 'customerName')) snapshot.customerName = stored.customerName;
+        addressRefreshRejected = true;
+      }
+      reservation = await inventory.setOrder(reservationId, snapshot);
     }
     const current = reservation.order || {};
     if (current.paymentIntentId && (force || !current.financials)) {
       const financials = await financialsFromPaymentIntent(stripe, current.paymentIntentId);
       if (financials) reservation = await inventory.setOrder(reservationId, { financials, financialsAt: Date.now() });
+    }
+    if (addressRefreshRejected) {
+      reservation = Object.assign({}, reservation, { addressRefreshRejected: true });
     }
     return reservation;
   }
