@@ -16,6 +16,8 @@ const express = require('express');
 const { Inventory } = require('./inventory');
 const { NotifyList } = require('./notify');
 const { buildOrderMessages, reservationWithSession, sendViaResend } = require('./order-email');
+const { snapshotFromSession, financialsFromPaymentIntent, exportRow } = require('./orders');
+const { createAdminRouter } = require('./admin');
 const {
   PRICE_CENTS,
   VARIANTS,
@@ -119,6 +121,7 @@ function createApp(options = {}) {
   const stripe = options.stripe !== undefined
     ? options.stripe
     : (process.env.STRIPE_SECRET_KEY ? require('stripe')(process.env.STRIPE_SECRET_KEY) : null);
+  const adminToken = options.adminToken != null ? options.adminToken : (process.env.ADMIN_TOKEN || '');
   const orderEmailFrom = options.orderEmailFrom != null
     ? options.orderEmailFrom
     : (process.env.ORDER_EMAIL_FROM || 'Domo Cafe <onboarding@resend.dev>');
@@ -149,7 +152,7 @@ function createApp(options = {}) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
     }
     if (req.method === 'OPTIONS') return res.sendStatus(204);
     next();
@@ -161,6 +164,7 @@ function createApp(options = {}) {
       stripe: Boolean(stripe),
       automaticTax,
       publicSiteUrl,
+      admin: adminToken.length >= 24,
     });
   });
 
@@ -189,6 +193,14 @@ function createApp(options = {}) {
   });
 
   app.use(express.json({ limit: '32kb' }));
+
+  app.use('/api/admin', createAdminRouter({
+    adminToken,
+    inventory,
+    stripe,
+    refreshOrder,
+    exportRow,
+  }));
 
   app.post('/api/notify', async (req, res, next) => {
     try {
@@ -436,6 +448,12 @@ function createApp(options = {}) {
       const reservationId = object.metadata && object.metadata.reservation_id;
       const result = await inventory.fulfill(reservationId, object.id, event.id);
       if (result.missing) throw new Error('Reservation missing for ' + event.type);
+      try {
+        await inventory.setOrder(reservationId, snapshotFromSession(object));
+        await refreshOrder(reservationId);
+      } catch (error) {
+        console.error('Order snapshot failed', reservationId, error.message);
+      }
       const emailable = result.fulfilled || result.duplicate || (result.noop && result.status === 'fulfilled');
       if (emailable) await notifyPaidOrder(reservationId, object);
       return;
@@ -496,6 +514,22 @@ function createApp(options = {}) {
     const paymentIntentId = typeof charge.payment_intent === 'string' ? charge.payment_intent : charge.payment_intent.id;
     const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId);
     return paymentIntent.metadata && paymentIntent.metadata.reservation_id;
+  }
+
+  async function refreshOrder(reservationId, { force } = {}) {
+    let reservation = inventory.get(reservationId);
+    if (!reservation || reservation.status !== 'fulfilled' || !stripe) return reservation;
+    const order = reservation.order || {};
+    if (!order.sessionId && reservation.sessionId) {
+      const session = await stripe.checkout.sessions.retrieve(reservation.sessionId);
+      reservation = await inventory.setOrder(reservationId, snapshotFromSession(session));
+    }
+    const current = reservation.order || {};
+    if (current.paymentIntentId && (force || !current.financials)) {
+      const financials = await financialsFromPaymentIntent(stripe, current.paymentIntentId);
+      if (financials) reservation = await inventory.setOrder(reservationId, { financials, financialsAt: Date.now() });
+    }
+    return reservation;
   }
 
   async function sweep(now) {

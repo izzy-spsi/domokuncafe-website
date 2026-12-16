@@ -1,0 +1,107 @@
+/* Staff-only merch admin. Plain, dense, printable. */
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: #2b1a10; background: #fbf6ef; }
+.screen { max-width: 1200px; margin: 0 auto; padding: 0 1rem 3rem; }
+.bar { display: flex; gap: 1rem; align-items: center; padding: .9rem 0; border-bottom: 3px solid #CC2222; }
+.mode { font-size: .75rem; font-weight: 700; padding: .15rem .5rem; border-radius: 999px; background: #ffe2a8; }
+.mode.live { background: #CC2222; color: #fff; }
+.link { margin-left: auto; background: none; border: 0; color: #CC2222; cursor: pointer; font-weight: 600; }
+.card { background: #fff; border-radius: 10px; padding: 1rem 1.2rem; margin: 1rem 0; box-shadow: 0 4px 14px rgba(74, 37, 13, .08); }
+.card form, form.card { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+form.card h2 { flex-basis: 100%; margin: 0 0 .3rem; font-size: 1rem; }
+input, select, button { font: inherit; padding: .45rem .6rem; border: 1px solid #cdb9a5; border-radius: 6px; background: #fff; }
+button { cursor: pointer; background: #2b1a10; color: #fff; border-color: #2b1a10; }
+button.ghost { background: #fff; color: #2b1a10; }
+button:disabled { opacity: .5; cursor: default; }
+.error { color: #b00020; min-height: 1.2em; flex-basis: 100%; margin: .2rem 0 0; }
+.hint { color: #6d5442; font-size: .88rem; }
+.tabs { display: flex; gap: .3rem; margin: 1rem 0; }
+.tabs button { background: #fff; color: #2b1a10; }
+.tabs button.on { background: #CC2222; border-color: #CC2222; color: #fff; }
+.toolbar { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
+table { width: 100%; border-collapse: collapse; background: #fff; margin: .6rem 0; font-size: .9rem; }
+th, td { text-align: left; padding: .5rem .55rem; border-bottom: 1px solid #eee2d4; vertical-align: top; }
+th { background: #f4e9dc; font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; }
+.pill { display: inline-block; padding: .1rem .5rem; border-radius: 999px; font-size: .75rem; font-weight: 700; background: #eee; }
+.pill.paid { background: #ffe2a8; }
+.pill.packed { background: #cfe3ff; }
+.pill.shipped, .pill.picked_up { background: #cdeccd; }
+.actions { display: flex; flex-wrap: wrap; gap: .3rem; }
+.actions input { width: 14rem; }
+.small { font-size: .8rem; color: #6d5442; }
+.log { font-size: .85rem; color: #6d5442; }
+.slips { display: none; }
+
+/* Packing slips: only the slips print. One per page. */
+.slip { font: 13px/1.45 system-ui, sans-serif; color: #000; padding: .4in; page-break-after: always; break-after: page; }
+.slip:last-child { page-break-after: auto; break-after: auto; }
+.slip header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #000; padding-bottom: .5rem; }
+.slip header img { height: 54px; }
+.slip h1 { font-size: 20px; margin: 0; }
+.slip .big { font-size: 22px; font-weight: 800; letter-spacing: .03em; }
+.slip .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1rem 0; }
+.slip h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; margin: 0 0 .3rem; }
+.slip table { font-size: 13px; }
+.slip th { background: #eee; }
+.slip .check { width: 2.2rem; }
+.slip footer { margin-top: 1.4rem; font-size: 11px; border-top: 1px solid #999; padding-top: .5rem; }
+
+input[type="checkbox"] { width: 1rem; height: 1rem; padding: 0; vertical-align: middle; }
+.label-warning { background: #fff4f4; border: 1px solid #b00020; border-radius: 8px; padding: .6rem .8rem; }
+
+/*
+ * Avery 5163 address labels at actual size. Avery lists the stock as
+ * 2" x 4" shipping labels, 10 per sheet. Each label is 4in wide by 2in tall.
+ * Sheet placement: top 0.5in, side 0.15625in, pitch 4.1875in across and 2in down.
+ * Not a postage label. Unused slots are left empty.
+ */
+@page labels {
+  size: letter;
+  margin: 0;
+}
+.label-sheet {
+  page: labels;
+  position: relative;
+  width: 8.5in;
+  height: 11in;
+  overflow: hidden;
+  page-break-after: always;
+  break-after: page;
+  background: #fff;
+}
+.label-sheet:last-child { page-break-after: auto; break-after: auto; }
+.mail-label {
+  position: absolute;
+  width: 4in;
+  height: 2in;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0.07in 0.12in 0.05in 0.14in;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  color: #000;
+  background: transparent;
+  font: 8pt/1.15 Arial, Helvetica, sans-serif;
+}
+.mail-label h2 { font-size: 6.5pt; letter-spacing: .08em; text-transform: uppercase; margin: 0; font-weight: 700; }
+/* 11pt Arial: shortest lowercase ink is about 0.081 inch, which clears 0.080 inch. 8pt lowercase was about 0.059 inch. */
+.mail-label .from { font-size: 11pt; line-height: 1.15; }
+.mail-label .to { margin-top: 0.06in; font-size: 11pt; line-height: 1.15; overflow-wrap: anywhere; }
+.mail-label .name { font-weight: 700; }
+.mail-label .meta { margin-top: auto; font-size: 7pt; line-height: 1.15; }
+
+body.measuring-labels .slips {
+  display: block;
+  position: fixed;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+@media print {
+  body { background: #fff; }
+  body.printing .screen { display: none; }
+  body.printing .slips { display: block; visibility: visible; position: static; }
+}

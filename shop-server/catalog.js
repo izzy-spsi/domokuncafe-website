@@ -9,6 +9,7 @@ const SHIP_FREE_MIN_QTY = 2;
 const CAFE_INITIAL = 50;
 const HOME_INITIAL = 50;
 const PICKUP_ADDRESS = '8340 La Palma Ave, Unit R, Buena Park, CA 90620';
+const DEFAULT_ROYALTY_RATE = 0.08;
 
 const VARIANTS = {
   'pink-classic': {
@@ -107,7 +108,25 @@ function sameItems(reservation, items, location) {
   return wanted.size === 0;
 }
 
+/** Royalty on product revenue. Does not change the $12.00 price. */
+function royaltyRate(variantId, env) {
+  const source = env || process.env;
+  let overrides = {};
+  try {
+    overrides = source.ROYALTY_RATES ? JSON.parse(source.ROYALTY_RATES) : {};
+  } catch (error) {
+    overrides = {};
+  }
+  const pick = overrides && overrides[variantId];
+  if (typeof pick === 'number' && pick >= 0 && pick <= 1) return pick;
+  const fallback = Number(source.ROYALTY_DEFAULT_RATE);
+  if (source.ROYALTY_DEFAULT_RATE != null && source.ROYALTY_DEFAULT_RATE !== '' && fallback >= 0 && fallback <= 1) return fallback;
+  return DEFAULT_ROYALTY_RATE;
+}
+
 module.exports = {
+  DEFAULT_ROYALTY_RATE,
+  royaltyRate,
   PRICE_CENTS,
   SHIP_FLAT_CENTS,
   SHIP_FREE_MIN_QTY,
