@@ -49,10 +49,15 @@
           </label>
           <button type="button" data-refresh>Refresh</button>
           <button type="button" data-print-paid>Print slips for all paid</button>
+          <button type="button" data-print-labels>Print labels for selected</button>
+          <button type="button" class="ghost" data-clear-selection>Clear selection</button>
         </div>
-        <p class="hint">Flow: <b>paid</b> → <b>packed</b> → <b>shipped</b> (tracking number required) or <b>picked up</b> (cafe pickup orders). “Back” undoes one step.</p>
+        <p class="hint">Flow: <b>paid</b> → <b>packed</b> → <b>shipped</b> (type a tracking number) or <b>picked up</b>. Select the ship orders you want, then print mailing labels on Avery 5163 stock (4×2 inch, 10 per letter sheet). Print at actual size, not shrink to fit. Printing does not buy postage and does not mark an order shipped. A selection kept from another filter is listed below and is not printed unless you include it. Clear selection clears every order, including hidden ones. If one address does not fit, the whole selection is not printed. This page cannot change a ship-to address. Cafe pickup orders cannot be selected. Buy postage when you pack, then enter the tracking number. “Back” undoes one step.</p>
+        <p class="hidden-selection" data-hidden-selection hidden></p>
+        <label class="include-hidden" data-include-hidden-label hidden><input type="checkbox" data-include-hidden> Include hidden orders in this print</label>
+        <p class="error label-warning" data-label-warning hidden></p>
         <table class="orders">
-          <thead><tr><th>Order</th><th>Paid</th><th>Customer</th><th>Items</th><th>Type</th><th>Total</th><th>Status</th><th></th></tr></thead>
+          <thead><tr><th><input type="checkbox" data-select-ship aria-label="Select ship orders shown"></th><th>Order</th><th>Paid</th><th>Customer</th><th>Items</th><th>Type</th><th>Total</th><th>Status</th><th></th></tr></thead>
           <tbody data-orders></tbody>
         </table>
         <p data-orders-empty hidden>No orders in this view.</p>

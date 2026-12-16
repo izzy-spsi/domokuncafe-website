@@ -46,8 +46,64 @@ th { background: #f4e9dc; font-size: .78rem; text-transform: uppercase; letter-s
 .slip .check { width: 2.2rem; }
 .slip footer { margin-top: 1.4rem; font-size: 11px; border-top: 1px solid #999; padding-top: .5rem; }
 
+input[type="checkbox"] { width: 1rem; height: 1rem; padding: 0; vertical-align: middle; }
+.label-warning { background: #fff4f4; border: 1px solid #b00020; border-radius: 8px; padding: .6rem .8rem; }
+.hidden-selection { background: #fff8e8; border: 1px solid #c48a2a; border-radius: 8px; padding: .6rem .8rem; margin: .6rem 0; }
+.include-hidden { display: flex; gap: .4rem; align-items: center; margin: 0 0 .6rem; }
+
+/*
+ * Avery 5163 address labels at actual size. Avery lists the stock as
+ * 2" x 4" shipping labels, 10 per sheet. Each label is 4in wide by 2in tall.
+ * Sheet placement: top 0.5in, side 0.15625in, pitch 4.1875in across and 2in down.
+ * Not a postage label. Unused slots are left empty.
+ */
+@page labels {
+  size: letter;
+  margin: 0;
+}
+.label-sheet {
+  page: labels;
+  position: relative;
+  width: 8.5in;
+  height: 11in;
+  overflow: hidden;
+  page-break-after: always;
+  break-after: page;
+  background: #fff;
+}
+.label-sheet:last-child { page-break-after: auto; break-after: auto; }
+.mail-label {
+  position: absolute;
+  width: 4in;
+  height: 2in;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0.07in 0.12in 0.05in 0.14in;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  color: #000;
+  background: transparent;
+  font: 8pt/1.15 Arial, Helvetica, sans-serif;
+}
+.mail-label h2 { font-size: 6.5pt; letter-spacing: .08em; text-transform: uppercase; margin: 0; font-weight: 700; }
+/* 11pt Arial: shortest lowercase ink is about 0.081 inch, which clears 0.080 inch. 8pt lowercase was about 0.059 inch. */
+.mail-label .from { font-size: 11pt; line-height: 1.15; }
+.mail-label .to { margin-top: 0.06in; font-size: 11pt; line-height: 1.15; overflow-wrap: anywhere; }
+.mail-label .name { font-weight: 700; }
+.mail-label .meta { margin-top: auto; font-size: 7pt; line-height: 1.15; }
+
+body.measuring-labels .slips {
+  display: block;
+  position: fixed;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
 @media print {
   body { background: #fff; }
   body.printing .screen { display: none; }
-  body.printing .slips { display: block; }
+  body.printing .slips { display: block; visibility: visible; position: static; }
 }

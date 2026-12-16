@@ -4,7 +4,20 @@
   'use strict';
 
   var TOKEN_KEY = 'domoShopAdminToken';
-  var state = { orders: [], filter: 'open' };
+  var state = { orders: [], filter: 'open', selected: {} };
+  /* Avery 5163. Same inches as shop-server/mailing-label.js AVERY_5163. */
+  var SHEET = {
+    width: 8.5,
+    height: 11,
+    labelWidth: 4,
+    labelHeight: 2,
+    columns: 2,
+    rows: 5,
+    top: 0.5,
+    side: 0.15625,
+    pitchX: 4.1875,
+    pitchY: 2
+  };
   var $ = function (sel) { return document.querySelector(sel); };
 
   function apiBase() { return String(window.DOMO_SHOP_API_BASE || '').replace(/\/$/, ''); }
@@ -89,6 +102,11 @@
   function loadOrders() {
     return api('/api/admin/orders').then(function (json) {
       state.orders = json.orders || [];
+      var keep = {};
+      state.orders.forEach(function (order) {
+        if (order.fulfillmentType === 'ship' && state.selected[order.id]) keep[order.id] = true;
+      });
+      state.selected = keep;
       renderOrders();
     }).catch(function (error) { alert(error.message); });
   }
@@ -99,6 +117,12 @@
       if (state.filter === 'open') return o.fulfillmentStatus === 'paid' || o.fulfillmentStatus === 'packed';
       return o.fulfillmentStatus === state.filter;
     });
+  }
+
+  function refreshStoredOrder(order) {
+    return api('/api/admin/orders/' + encodeURIComponent(order.id) + '/refresh', { method: 'POST', body: {} })
+      .then(loadOrders)
+      .catch(function (error) { alert(error.message); });
   }
 
   function setStatus(order, status, extra) {
@@ -112,6 +136,22 @@
     var box = el('div', { class: 'actions' });
     var s = order.fulfillmentStatus;
     box.appendChild(el('button', { type: 'button', class: 'ghost', text: 'Packing slip', onclick: function () { printSlips([order]); } }));
+    if (order.fulfillmentType === 'ship') {
+      box.appendChild(el('button', { type: 'button', class: 'ghost', text: 'Mailing label', onclick: function () { printMailingLabels([order]); } }));
+    }
+    if (!order.detailsLoaded) {
+      box.appendChild(el('p', { class: 'small', text: 'Customer details are not stored on this order yet.' }));
+    }
+    if (order.stripeRefresh && order.stripeRefresh.available) {
+      box.appendChild(el('button', {
+        type: 'button',
+        class: 'ghost',
+        text: 'Refresh from Stripe',
+        title: order.stripeRefresh.explanation,
+        onclick: function () { refreshStoredOrder(order); },
+      }));
+      box.appendChild(el('p', { class: 'small', text: order.stripeRefresh.explanation }));
+    }
     if (s === 'paid') box.appendChild(el('button', { type: 'button', text: 'Mark packed', onclick: function () { setStatus(order, 'packed'); } }));
     if (s === 'packed' && order.fulfillmentType === 'ship') {
       var input = el('input', { type: 'text', placeholder: 'USPS tracking number', 'aria-label': 'Tracking number' });
@@ -130,6 +170,95 @@
     return box;
   }
 
+  function shipSelected() {
+    return state.orders.filter(function (order) {
+      return state.selected[order.id] && order.fulfillmentType === 'ship';
+    });
+  }
+
+  function visibleShipSelected() {
+    var shown = {};
+    visible().forEach(function (order) { shown[order.id] = true; });
+    return shipSelected().filter(function (order) { return shown[order.id]; });
+  }
+
+  function hiddenShipSelected() {
+    var shown = {};
+    visible().forEach(function (order) { shown[order.id] = true; });
+    return shipSelected().filter(function (order) { return !shown[order.id]; });
+  }
+
+  function includeHiddenChecked() {
+    var box = $('[data-include-hidden]');
+    var label = $('[data-include-hidden-label]');
+    return Boolean(box && label && !label.hidden && box.checked);
+  }
+
+  function renderHiddenSelection() {
+    var hidden = hiddenShipSelected();
+    var note = $('[data-hidden-selection]');
+    var includeLabel = $('[data-include-hidden-label]');
+    var include = $('[data-include-hidden]');
+    if (!hidden.length) {
+      note.hidden = true;
+      note.textContent = '';
+      includeLabel.hidden = true;
+      include.checked = false;
+      return;
+    }
+    note.hidden = false;
+    includeLabel.hidden = false;
+    var lines = hidden.map(function (order) {
+      return shortId(order.id) + ' ' + (order.customerName || 'customer') + ' (' + label(order.fulfillmentStatus) + ')';
+    });
+    note.textContent = hidden.length + ' selected ' + (hidden.length === 1 ? 'order is' : 'orders are')
+      + ' hidden by this filter: ' + lines.join('; ')
+      + '. They are not printed unless Include hidden orders is checked.';
+  }
+
+  function updateSelectedButton() {
+    renderHiddenSelection();
+    var button = $('[data-print-labels]');
+    var shown = visibleShipSelected();
+    var hidden = hiddenShipSelected();
+    var include = includeHiddenChecked();
+    var clear = $('[data-clear-selection]');
+    clear.disabled = shipSelected().length === 0;
+    if (!shipSelected().length) button.textContent = 'Print labels for selected';
+    else if (hidden.length && include) button.textContent = 'Print labels for selected (' + (shown.length + hidden.length) + ', including ' + hidden.length + ' hidden)';
+    else if (hidden.length) button.textContent = 'Print labels for selected (' + shown.length + ' shown)';
+    else button.textContent = 'Print labels for selected (' + shown.length + ')';
+    var head = $('[data-select-ship]');
+    var ships = visible().filter(function (order) { return order.fulfillmentType === 'ship'; });
+    var chosen = ships.filter(function (order) { return state.selected[order.id]; }).length;
+    head.checked = ships.length > 0 && chosen === ships.length;
+    head.indeterminate = chosen > 0 && chosen < ships.length;
+    head.disabled = ships.length === 0;
+  }
+
+  function selectBox(order) {
+    if (order.fulfillmentType !== 'ship') {
+      return el('input', {
+        type: 'checkbox',
+        disabled: 'disabled',
+        title: 'Cafe pickup orders do not get a mailing label',
+        'aria-label': 'Cafe pickup orders do not get a mailing label',
+      });
+    }
+    var box = el('input', {
+      type: 'checkbox',
+      'data-order-id': order.id,
+      'aria-label': 'Select ' + shortId(order.id) + ' for a mailing label',
+    });
+    box.checked = Boolean(state.selected[order.id]);
+    box.addEventListener('change', function () {
+      if (box.checked) state.selected[order.id] = true;
+      else delete state.selected[order.id];
+      updateSelectedButton();
+    });
+    return box;
+  }
+
   function renderOrders() {
     var body = $('[data-orders]');
     body.textContent = '';
@@ -139,6 +268,7 @@
       var items = order.lines.map(function (l) { return l.qty + ' × ' + l.product.split(' — ').pop(); }).join(', ');
       var tracking = order.trackingNumber ? el('div', { class: 'small', text: 'Tracking ' + order.trackingNumber }) : null;
       body.appendChild(el('tr', {}, [
+        el('td', {}, [selectBox(order)]),
         el('td', {}, [el('strong', { text: shortId(order.id) }), el('div', { class: 'small', text: order.id })]),
         el('td', { text: when(order.date) }),
         el('td', {}, [el('div', { text: order.customerName || '—' }), el('div', { class: 'small', text: order.email || '' })]),
@@ -149,14 +279,44 @@
         el('td', {}, [actionsFor(order)]),
       ]));
     });
+    updateSelectedButton();
   }
 
-  $('[data-filter]').addEventListener('change', function (event) { state.filter = event.target.value; renderOrders(); });
+  $('[data-filter]').addEventListener('change', function (event) {
+    state.filter = event.target.value;
+    var include = $('[data-include-hidden]');
+    if (include) include.checked = false;
+    renderOrders();
+  });
   $('[data-refresh]').addEventListener('click', loadOrders);
   $('[data-print-paid]').addEventListener('click', function () {
     var paid = state.orders.filter(function (o) { return o.fulfillmentStatus === 'paid'; });
     if (!paid.length) return alert('No paid orders waiting.');
     printSlips(paid);
+  });
+  $('[data-select-ship]').addEventListener('change', function (event) {
+    visible().forEach(function (order) {
+      if (order.fulfillmentType !== 'ship') return;
+      if (event.target.checked) state.selected[order.id] = true;
+      else delete state.selected[order.id];
+    });
+    renderOrders();
+  });
+  $('[data-include-hidden]').addEventListener('change', updateSelectedButton);
+  $('[data-clear-selection]').addEventListener('click', function () {
+    state.selected = {};
+    var include = $('[data-include-hidden]');
+    if (include) include.checked = false;
+    renderOrders();
+  });
+  $('[data-print-labels]').addEventListener('click', function () {
+    var hidden = hiddenShipSelected();
+    var chosen = includeHiddenChecked() ? shipSelected() : visibleShipSelected();
+    if (!chosen.length) {
+      if (hidden.length) return alert('The selected orders are hidden by this filter. Check Include hidden orders, or show them and print.');
+      return alert('Select ship orders to print. Cafe pickup orders do not get a mailing label.');
+    }
+    printMailingLabels(chosen);
   });
 
   // ---- packing slips ----
@@ -201,14 +361,122 @@
     ]);
   }
 
-  function printSlips(orders) {
+  function labelOverflows(node) {
+    return node.scrollHeight > node.clientHeight + 1;
+  }
+
+  /* 11pt is the smallest Arial size whose shortest lowercase letter is at least 0.080 inch. Returns true when the address still does not fit. */
+  function fitLabel(node) {
+    var to = node.querySelector('.to');
+    if (!to || !node.clientHeight) return true;
+    var minPt = 11;
+    var size = 11;
+    to.style.fontSize = size + 'pt';
+    while (labelOverflows(node) && size > minPt) {
+      size -= 0.5;
+      to.style.fontSize = size + 'pt';
+    }
+    return labelOverflows(node);
+  }
+
+  function skippedLabelText(node) {
+    var nameEl = node.querySelector('.to .name');
+    var metaEl = node.querySelector('.meta');
+    var name = nameEl ? nameEl.textContent : 'This order';
+    var meta = metaEl ? metaEl.textContent : '';
+    var order = meta.indexOf('Order ') === -1 ? '' : meta.slice(meta.indexOf('Order '));
+    return name + (order ? ', ' + order : '');
+  }
+
+  function showLabelWarning(skipped) {
+    var warning = $('[data-label-warning]');
+    if (!warning) return;
+    if (!skipped.length) {
+      warning.hidden = true;
+      warning.textContent = '';
+      return;
+    }
+    warning.hidden = false;
+    warning.textContent = 'Not printed. This whole selection was stopped, and nothing was sent to the printer. The address does not fit on a 4×2 inch label: '
+      + skipped.join('; ')
+      + '. This page cannot change a ship-to address.';
+  }
+
+  function labelsThatOverflow(box) {
+    document.body.classList.add('measuring-labels');
+    var skipped = [];
+    Array.prototype.forEach.call(box.querySelectorAll('.mail-label'), function (node) {
+      if (fitLabel(node)) skipped.push(skippedLabelText(node));
+    });
+    document.body.classList.remove('measuring-labels');
+    return skipped;
+  }
+
+  function openPrint(nodes) {
     var box = $('[data-slips]');
     box.textContent = '';
-    orders.forEach(function (o) { box.appendChild(slip(o)); });
+    nodes.forEach(function (node) { box.appendChild(node); });
+    if (box.querySelector('.label-sheet')) {
+      var skipped = labelsThatOverflow(box);
+      if (skipped.length) {
+        box.textContent = '';
+        showLabelWarning(skipped);
+        return;
+      }
+      showLabelWarning([]);
+    }
     document.body.classList.add('printing');
     var done = function () { document.body.classList.remove('printing'); window.removeEventListener('afterprint', done); };
     window.addEventListener('afterprint', done);
     window.print();
+  }
+
+  function printSlips(orders) {
+    openPrint(orders.map(slip));
+  }
+
+  function addressBlock(title, lines) {
+    return el('div', { class: title === 'From' ? 'from' : 'to' }, [
+      el('h2', { text: title }),
+    ].concat(lines.map(function (line, index) {
+      return el('div', { class: index === 0 ? 'name' : '', text: line });
+    })));
+  }
+
+  function mailingLabelNode(label) {
+    return el('section', { class: 'mail-label' }, [
+      addressBlock('From', label.from.lines),
+      addressBlock('Ship to', label.to.lines),
+      el('div', { class: 'meta', text: 'Postage not included · Order ' + (label.reference || shortId(label.orderId)) }),
+    ]);
+  }
+
+  function labelSheets(labels) {
+    var per = SHEET.columns * SHEET.rows;
+    var pages = [];
+    for (var i = 0; i < labels.length; i += per) pages.push(labels.slice(i, i + per));
+    return pages.map(function (pageLabels) {
+      var page = el('section', { class: 'label-sheet' });
+      pageLabels.forEach(function (label, slot) {
+        var node = mailingLabelNode(label);
+        var col = slot % SHEET.columns;
+        var row = Math.floor(slot / SHEET.columns);
+        node.style.left = (SHEET.side + col * SHEET.pitchX) + 'in';
+        node.style.top = (SHEET.top + row * SHEET.pitchY) + 'in';
+        page.appendChild(node);
+      });
+      return page;
+    });
+  }
+
+  function printMailingLabels(orders) {
+    var ship = orders.filter(function (order) { return order.fulfillmentType === 'ship'; });
+    if (!ship.length) return alert('Cafe pickup orders do not get a mailing label.');
+    Promise.all(ship.map(function (order) {
+      return api('/api/admin/orders/' + encodeURIComponent(order.id) + '/mailing-label');
+    })).then(function (labels) {
+      openPrint(labelSheets(labels));
+    }).catch(function (error) { alert(error.message); });
   }
 
   // ---- stock ----

@@ -9,6 +9,7 @@ Pages:
 - `/shop/cart/` cart (stored in this browser)
 - `/shop/success/` and `/shop/cancel/` Stripe return pages
 - `/shop/shipping/`, `/shop/returns/` (draft), `/shop/privacy/`
+- `/shop/admin/` staff orders (noindex). Prints packing slips and Avery 5163 mailing labels for the ship orders staff select. A label is the ship-to address. Printing it does not buy postage or mark the order shipped. Cafe pickup orders do not get one.
 
 Checkout itself runs on the shop server in `shop-server/`. GitHub Pages cannot create Stripe sessions. See [shop-server/README.md](../shop-server/README.md) for env vars, Railway, and the webhook.
 

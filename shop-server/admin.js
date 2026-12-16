@@ -1,6 +1,8 @@
 /**
- * Staff-only API: orders, fulfillment status, packing-slip data, stock counts,
- * and the JSON export the Domo dashboard reads.
+ * Staff-only API: orders, fulfillment status, packing-slip data, mailing
+ * labels, stock counts, and the JSON export the Domo dashboard reads.
+ *
+ * A mailing label is the ship-to address. This router does not buy postage.
  *
  * Auth: `Authorization: Bearer <ADMIN_TOKEN>`. ADMIN_TOKEN must be at least 24
  * characters. Without it every admin route answers 503, so a missing env var
@@ -10,6 +12,7 @@
 const crypto = require('crypto');
 const express = require('express');
 const { VARIANTS, royaltyRate } = require('./catalog');
+const { mailingLabelForOrder } = require('./mailing-label');
 
 function tokenMatches(given, expected) {
   const a = crypto.createHash('sha256').update(String(given)).digest();
@@ -29,6 +32,10 @@ function adminView(reservation, exportRow) {
     history: (reservation.fulfillment && reservation.fulfillment.history) || [],
     tracking: (reservation.fulfillment && reservation.fulfillment.tracking) || null,
     detailsLoaded: Boolean(order.sessionId),
+    stripeRefresh: {
+      available: Boolean(reservation.sessionId || order.sessionId),
+      explanation: 'Retrieves this order from Stripe and stores the name, email, phone, address, and fee on this shop. It does not send email and does not change fulfillment status.',
+    },
   });
 }
 
@@ -49,32 +56,42 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
     next();
   });
 
-  async function fillMissing(reservations) {
-    if (!stripe) return;
-    for (const reservation of reservations) {
-      const order = reservation.order || {};
-      if (order.sessionId && order.financials) continue;
-      try {
-        await refreshOrder(reservation.id);
-      } catch (error) {
-        console.error('Order refresh failed', reservation.id, error.message);
-      }
-    }
-  }
+  router.get('/orders', (req, res) => {
+    res.json({ orders: inventory.listOrders().map((reservation) => adminView(reservation, exportRow)) });
+  });
 
-  router.get('/orders', async (req, res, next) => {
+  router.get('/orders/:id/mailing-label', (req, res, next) => {
     try {
-      await fillMissing(inventory.listOrders());
-      res.json({ orders: inventory.listOrders().map((reservation) => adminView(reservation, exportRow)) });
+      const reservation = inventory.get(req.params.id);
+      if (!reservation || reservation.status !== 'fulfilled') return res.status(404).json({ error: 'Order not found.' });
+      res.json(mailingLabelForOrder(adminView(reservation, exportRow)));
     } catch (error) {
       next(error);
     }
   });
 
-  router.get('/orders/:id', async (req, res, next) => {
+  router.get('/orders/:id', (req, res) => {
+    const reservation = inventory.get(req.params.id);
+    if (!reservation || reservation.status !== 'fulfilled') return res.status(404).json({ error: 'Order not found.' });
+    res.json(adminView(reservation, exportRow));
+  });
+
+  router.post('/orders/:id/refresh', async (req, res, next) => {
     try {
-      const reservation = await refreshOrder(req.params.id, { force: req.query.refresh === '1' });
+      if (!stripe || !refreshOrder) {
+        return res.status(503).json({ error: 'Stripe is not configured, so this order cannot be copied from Stripe.' });
+      }
+      const before = inventory.get(req.params.id);
+      if (!before || before.status !== 'fulfilled') return res.status(404).json({ error: 'Order not found.' });
+      const statusBefore = (before.fulfillment && before.fulfillment.status) || 'paid';
+      const reservation = await refreshOrder(req.params.id, { force: true });
       if (!reservation || reservation.status !== 'fulfilled') return res.status(404).json({ error: 'Order not found.' });
+      const statusAfter = (reservation.fulfillment && reservation.fulfillment.status) || 'paid';
+      if (statusAfter !== statusBefore) {
+        const error = new Error('Refresh changed fulfillment status.');
+        error.status = 500;
+        throw error;
+      }
       res.json(adminView(reservation, exportRow));
     } catch (error) {
       next(error);
@@ -127,14 +144,13 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
 
   /**
    * Dashboard export. Cents, USD. `since` (ISO date) filters by paid date.
-   * Fetches any missing Stripe fee/net first so rows are complete.
+   * Reads only what is already stored. It does not call Stripe.
    */
-  router.get('/export/orders', async (req, res, next) => {
+  router.get('/export/orders', (req, res, next) => {
     try {
       const since = req.query.since ? Date.parse(String(req.query.since)) : null;
       if (req.query.since && Number.isNaN(since)) return res.status(400).json({ error: 'since must be an ISO date.' });
       const pick = () => inventory.listOrders().filter((reservation) => !since || (reservation.fulfilledAt || 0) >= since);
-      await fillMissing(pick());
       const royaltyRates = {};
       for (const id of Object.keys(VARIANTS)) royaltyRates[id] = royaltyRate(id);
       res.json({
