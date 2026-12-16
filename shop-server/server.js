@@ -525,8 +525,10 @@ function createApp(options = {}) {
     let reservation = inventory.get(reservationId);
     if (!reservation || reservation.status !== 'fulfilled' || !stripe) return reservation;
     const order = reservation.order || {};
-    if (reservation.sessionId && (!order.sessionId || rereadSession)) {
-      const session = await stripe.checkout.sessions.retrieve(reservation.sessionId);
+    // Staff refresh may only have the Checkout Session ID on the order snapshot.
+    const sessionId = reservation.sessionId || order.sessionId;
+    if (sessionId && (!order.sessionId || rereadSession)) {
+      const session = await stripe.checkout.sessions.retrieve(sessionId);
       reservation = await inventory.setOrder(reservationId, snapshotFromSession(session));
     }
     const current = reservation.order || {};

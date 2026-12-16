@@ -48,22 +48,36 @@ function shipToIncomplete(reservation) {
   return !hasName || !cleanText(address.line1) || !cleanText(address.city) || !cleanText(address.state) || !cleanText(address.postalCode);
 }
 
+function stripeRefreshAvailable(reservation) {
+  const order = reservation.order || {};
+  return Boolean(reservation.sessionId || order.sessionId);
+}
+
 function missingDetails(reservation) {
   const order = reservation.order || {};
   const missing = [];
   const ship = reservation.location !== 'cafe';
-  // sessionId alone is not enough: a stored snapshot can still lack the ship-to address.
-  if (!order.sessionId || (ship && shipToIncomplete(reservation))) missing.push('customer');
+  // A ship label depends on the stored ship-to address, not on order.sessionId.
+  // Pickup has no ship-to, so a missing snapshot is still missing customer details.
+  if (ship ? shipToIncomplete(reservation) : !order.sessionId) missing.push('customer');
   if (!order.financials) missing.push('fees');
   return missing;
+}
+
+function refreshFallback(reservation) {
+  if (stripeRefreshAvailable(reservation)) {
+    return ' Use Refresh from Stripe on this order to read it from Stripe and store it here.'
+      + ' Refreshing does not send email or change fulfillment status.';
+  }
+  return ' Stripe refresh is unavailable for this order because no Checkout Session ID is stored.'
+    + ' Leave the label batch unprinted, print this order\'s packing slip, and handwrite the address on an Avery 5163 label.';
 }
 
 function missingMessage(reservation) {
   const missing = missingDetails(reservation);
   if (!missing.length) return '';
   return 'Not stored on the shop server yet: ' + missing.map((key) => MISSING_TEXT[key]).join('; ')
-    + '. Use Refresh from Stripe on this order to read it from Stripe and store it here.'
-    + ' Refreshing does not send email or change fulfillment status.';
+    + '.' + refreshFallback(reservation);
 }
 
 function adminView(reservation, exportRow) {
@@ -77,11 +91,11 @@ function adminView(reservation, exportRow) {
     billingAddress: order.billingAddress || null,
     history: (reservation.fulfillment && reservation.fulfillment.history) || [],
     tracking: (reservation.fulfillment && reservation.fulfillment.tracking) || null,
-    detailsLoaded: Boolean(order.sessionId) && !missingDetails(reservation).includes('customer'),
+    detailsLoaded: !missingDetails(reservation).includes('customer'),
     missingDetails: missingDetails(reservation),
     missingMessage: missingMessage(reservation),
     stripeRefresh: {
-      available: Boolean(reservation.sessionId || order.sessionId),
+      available: stripeRefreshAvailable(reservation),
       explanation: 'Retrieves this order from Stripe and stores the name, email, phone, address, and fee on this shop. It does not send email and does not change fulfillment status.',
     },
   });
@@ -115,9 +129,8 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
       const view = adminView(reservation, exportRow);
       if (view.fulfillmentType === 'ship' && view.missingDetails.includes('customer')) {
         return res.status(409).json({
-          error: 'Order ' + req.params.id + ' has no complete ship-to address stored yet, so no labels were printed. '
-            + 'Use Refresh from Stripe on that order to read it from Stripe and store it, then print again. '
-            + 'Refreshing does not send email or change fulfillment status.',
+          error: 'Order ' + req.params.id + ' has no complete ship-to address stored yet, so no labels were printed.'
+            + refreshFallback(reservation),
           missingDetails: view.missingDetails,
         });
       }

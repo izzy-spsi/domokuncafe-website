@@ -307,3 +307,169 @@ test('partial customer or ship-to snapshots are missing details, cannot print, a
   assert.equal(stillPartial.status, 409, 'refresh touched only the chosen order');
   assert.equal(stripe.calls.sessions, 1, 'label GETs after refresh did not read Stripe');
 });
+
+async function clearReservationSession(inventory, id) {
+  const data = JSON.parse(fs.readFileSync(inventory.filePath, 'utf8'));
+  data.reservations[id].sessionId = null;
+  fs.writeFileSync(inventory.filePath, JSON.stringify(data));
+}
+
+test('a complete ship-to prints without order.sessionId, and no session ID gets a manual fallback', async (t) => {
+  const s = stores();
+  const complete = { name: 'Pat Complete', line1: '1 Test Way', city: 'Testville', state: 'CA', postalCode: '90000', country: 'US' };
+  const financials = { stripeFee: 82, net: 1714 };
+  const completeNoOrderSession = await seed(s.inventory, {
+    location: 'home', cs: 'cs_complete_no_order_session',
+    snapshot: { customerName: 'Pat Complete', shippingAddress: complete, financials },
+  });
+  const completeNoSessionAnywhere = await seed(s.inventory, {
+    location: 'home', cs: 'cs_complete_none',
+    snapshot: { customerName: 'Pat Complete', shippingAddress: complete, financials },
+  });
+  await clearReservationSession(s.inventory, completeNoSessionAnywhere);
+  const incompleteNoSessionAnywhere = await seed(s.inventory, {
+    location: 'home', cs: 'cs_incomplete_none',
+    snapshot: { customerName: 'No Line', shippingAddress: { name: 'No Line', line1: '', city: 'Testville', state: 'CA', postalCode: '90000', country: 'US' }, financials },
+  });
+  await clearReservationSession(s.inventory, incompleteNoSessionAnywhere);
+
+  const partialWithSession = await seed(s.inventory, {
+    location: 'home', cs: 'cs_partial_refresh',
+    snapshot: {
+      sessionId: 'cs_partial_refresh',
+      paymentIntentId: 'pi_partial_refresh',
+      customerName: 'Partial Person',
+      shippingAddress: { name: 'Partial Person', line1: '', city: 'Testville', state: 'CA', postalCode: '90000', country: 'US' },
+      financials,
+    },
+  });
+
+  const calls = [];
+  const stripe = {
+    checkout: { sessions: { async retrieve(id) {
+      calls.push('session');
+      return {
+        id,
+        payment_intent: 'pi_partial_refresh',
+        customer_details: { email: 'partial@example.com', name: 'Partial Person', phone: '+15555550100' },
+        collected_information: { shipping_details: { name: 'Partial Person', address: { line1: '9 Repair Rd', city: 'Testville', state: 'CA', postal_code: '90000', country: 'US' } } },
+      };
+    } } },
+    paymentIntents: { async retrieve(id) {
+      calls.push('intent');
+      return { id, metadata: {}, latest_charge: { id: 'ch', amount_refunded: 0, balance_transaction: { id: 'txn', fee: 82, net: 1714 } } };
+    } },
+  };
+  let emails = 0;
+  const { app } = createApp({
+    inventory: s.inventory, notify: s.notify, stripe, adminToken: TOKEN, automaticTax: false,
+    publicSiteUrl: 'http://127.0.0.1', resendApiKey: '',
+    sendOrderMail: async () => { emails += 1; },
+  });
+  const server = await new Promise((resolve) => { const started = app.listen(0, '127.0.0.1', () => resolve(started)); });
+  t.after(() => {
+    server.close();
+    if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
+  });
+
+  for (const id of [completeNoOrderSession, completeNoSessionAnywhere]) {
+    const detail = await call(server, 'GET', '/api/admin/orders/' + id, null, TOKEN);
+    assert.equal(detail.status, 200);
+    assert.equal(detail.json.missingDetails.includes('customer'), false, id);
+    assert.equal(detail.json.detailsLoaded, true, id);
+    const label = await call(server, 'GET', '/api/admin/orders/' + id + '/mailing-label', null, TOKEN);
+    assert.equal(label.status, 200, id);
+    assert.deepEqual(label.json.to.lines, ['Pat Complete', '1 Test Way', 'Testville, CA 90000']);
+  }
+
+  const blocked = await call(server, 'GET', '/api/admin/orders/' + incompleteNoSessionAnywhere, null, TOKEN);
+  assert.equal(blocked.json.missingDetails.includes('customer'), true);
+  assert.equal(blocked.json.stripeRefresh.available, false);
+  assert.match(blocked.json.missingMessage, /Stripe refresh is unavailable/);
+  assert.match(blocked.json.missingMessage, /handwrite the address/);
+  assert.doesNotMatch(blocked.json.missingMessage, /Use Refresh from Stripe/);
+  const blockedLabel = await call(server, 'GET', '/api/admin/orders/' + incompleteNoSessionAnywhere + '/mailing-label', null, TOKEN);
+  assert.equal(blockedLabel.status, 409);
+  assert.match(blockedLabel.json.error, /no labels were printed/);
+  assert.match(blockedLabel.json.error, /Stripe refresh is unavailable/);
+  assert.match(blockedLabel.json.error, /handwrite the address/);
+  assert.equal(blockedLabel.json.to, undefined);
+
+  const beforePartial = await call(server, 'GET', '/api/admin/orders/' + partialWithSession + '/mailing-label', null, TOKEN);
+  assert.equal(beforePartial.status, 409);
+  const statusBefore = (s.inventory.get(partialWithSession).fulfillment || {}).status || 'paid';
+  const refreshed = await call(server, 'POST', '/api/admin/orders/' + partialWithSession + '/refresh', {}, TOKEN);
+  assert.equal(refreshed.status, 200, JSON.stringify(refreshed.json));
+  assert.deepEqual(calls, ['session', 'intent']);
+  assert.equal(s.inventory.get(partialWithSession).order.shippingAddress.line1, '9 Repair Rd');
+  assert.deepEqual(refreshed.json.missingDetails, []);
+  assert.equal((s.inventory.get(partialWithSession).fulfillment || {}).status || 'paid', statusBefore);
+  const afterPartial = await call(server, 'GET', '/api/admin/orders/' + partialWithSession + '/mailing-label', null, TOKEN);
+  assert.equal(afterPartial.status, 200);
+  assert.equal(afterPartial.json.to.lines[1], '9 Repair Rd');
+  assert.equal(emails, 0);
+  assert.deepEqual(calls, ['session', 'intent']);
+});
+
+
+test('refresh repairs a partial ship-to when only order.sessionId is stored', async (t) => {
+  const s = stores();
+  const id = await seed(s.inventory, {
+    location: 'home', cs: 'cs_order_only',
+    snapshot: {
+      sessionId: 'cs_order_only',
+      paymentIntentId: 'pi_order_only',
+      customerName: 'Order Only',
+      shippingAddress: { name: 'Order Only', line1: '', city: 'Testville', state: 'CA', postalCode: '90000', country: 'US' },
+      financials: { stripeFee: 82, net: 1714 },
+    },
+  });
+  await clearReservationSession(s.inventory, id);
+  const calls = [];
+  const stripe = {
+    checkout: { sessions: { async retrieve(sessionId) {
+      calls.push('session:' + sessionId);
+      return {
+        id: sessionId,
+        payment_intent: 'pi_order_only',
+        customer_details: { email: 'orderonly@example.com', name: 'Order Only', phone: '+15555550100' },
+        collected_information: { shipping_details: { name: 'Order Only', address: { line1: '4 Order Session Rd', city: 'Testville', state: 'CA', postal_code: '90000', country: 'US' } } },
+      };
+    } } },
+    paymentIntents: { async retrieve(intentId) {
+      calls.push('intent:' + intentId);
+      return { id: intentId, metadata: {}, latest_charge: { id: 'ch', amount_refunded: 0, balance_transaction: { id: 'txn', fee: 82, net: 1714 } } };
+    } },
+  };
+  let emails = 0;
+  const { app } = createApp({
+    inventory: s.inventory, notify: s.notify, stripe, adminToken: TOKEN, automaticTax: false,
+    publicSiteUrl: 'http://127.0.0.1', resendApiKey: '',
+    sendOrderMail: async () => { emails += 1; },
+  });
+  const server = await new Promise((resolve) => { const started = app.listen(0, '127.0.0.1', () => resolve(started)); });
+  t.after(() => {
+    server.close();
+    if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
+  });
+
+  assert.equal(s.inventory.get(id).sessionId || null, null);
+  assert.equal(s.inventory.get(id).order.sessionId, 'cs_order_only');
+  const detail = await call(server, 'GET', '/api/admin/orders/' + id, null, TOKEN);
+  assert.equal(detail.status, 200);
+  assert.equal(detail.json.missingDetails.includes('customer'), true);
+  assert.equal(detail.json.stripeRefresh.available, true);
+  const beforeLabel = await call(server, 'GET', '/api/admin/orders/' + id + '/mailing-label', null, TOKEN);
+  assert.equal(beforeLabel.status, 409);
+  const statusBefore = (s.inventory.get(id).fulfillment || {}).status || 'paid';
+  const refreshed = await call(server, 'POST', '/api/admin/orders/' + id + '/refresh', {}, TOKEN);
+  assert.equal(refreshed.status, 200, JSON.stringify(refreshed.json));
+  assert.ok(calls.includes('session:cs_order_only'), calls.join(','));
+  assert.equal(s.inventory.get(id).order.shippingAddress.line1, '4 Order Session Rd');
+  assert.equal(refreshed.json.missingDetails.includes('customer'), false);
+  assert.equal((s.inventory.get(id).fulfillment || {}).status || 'paid', statusBefore);
+  const afterLabel = await call(server, 'GET', '/api/admin/orders/' + id + '/mailing-label', null, TOKEN);
+  assert.equal(afterLabel.status, 200);
+  assert.equal(afterLabel.json.to.lines[1], '4 Order Session Rd');
+  assert.equal(emails, 0);
+});
