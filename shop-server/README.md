@@ -161,7 +161,8 @@ Wallets: enable Apple Pay, Google Pay, and Link in the Stripe Dashboard (test mo
 | `POST` | `/api/notify` | Saves an email when that variant’s total is 0. |
 | `POST` | `/api/webhook` | Stripe events. Raw body, signed. |
 | `GET` | `/api/admin/orders` | Staff. Paid orders with customer, address, totals, fulfillment status. |
-| `GET` | `/api/admin/orders/:id` | Staff. One order (`?refresh=1` re-reads fee/net from Stripe). |
+| `GET` | `/api/admin/orders/:id` | Staff. One stored order. Does not call Stripe or write the order file. |
+| `POST` | `/api/admin/orders/:id/refresh` | Staff. Copies name, address, and fee from Stripe into the order file. Does not send email or change fulfillment status. |
 | `GET` | `/api/admin/orders/:id/mailing-label` | Staff. Address label for a ship order (cafe return address and ship-to). Does not buy postage. Pickup orders are refused. |
 | `POST` | `/api/admin/orders/:id/status` | Staff. `{status}`: paid → packed → shipped (`trackingNumber` required) or picked_up (pickup orders). One step back allowed. |
 | `GET` | `/api/admin/inventory` | Staff. Cafe vs home stock, units held in open checkouts, count log. |
