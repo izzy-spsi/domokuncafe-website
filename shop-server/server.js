@@ -540,13 +540,17 @@ function createApp(options = {}) {
       if (result.missing && guardOn) result = await recoverMissing(reservationId, object, event.id);
       if (result.missing) throw new Error('Reservation missing for ' + event.type);
       if (result.recovered) {
-        console.error('Paid order recovered without a reservation (restore?):', reservationId, '- reconcile stock by recount; order email not sent.');
+        console.error('Paid order recovered without a reservation (restore?):', reservationId, '- reconcile stock by recount; sending the order email.');
         try {
           await inventory.setOrder(reservationId, snapshotFromSession(object));
           await refreshOrder(reservationId);
         } catch (error) {
           console.error('Order snapshot failed', reservationId, error.message);
         }
+        // Izzy decided (Dec 16, 2026): recovered paid orders send the order email.
+        // notifyPaidOrder claims by Checkout Session id, so retries do not resend
+        // while the claim exists. Stock is still left to the recount.
+        await notifyPaidOrder(reservationId, object);
         return;
       }
       try {

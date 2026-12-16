@@ -223,7 +223,7 @@ test('restore of a previously confirmed file while paused with a recount cutoff:
   assert.deepEqual(h.json.confirmedAfter, { value: cutoff, valid: true });
   await assertClosed(p);
   assert.deepEqual(stockOf(w.file), [3, 3, 3, 3]); // stale restored numbers, not sellable
-  // Stripe retries the after-T order's webhook: recorded as a recovered paid order, stock untouched, no email.
+  // Stripe retries the after-T order's webhook: recorded as a recovered paid order, stock untouched, order email sent (Izzy, Dec 16, 2026).
   const retry = await webhook(p, paid('evt_after_T_retry1', w.sessions[afterSessionId]));
   assert.equal(retry.status, 200);
   const orders = (await call(p.server, 'GET', '/api/admin/orders', null, TOKEN)).json.orders;
@@ -231,11 +231,13 @@ test('restore of a previously confirmed file while paused with a recount cutoff:
   assert.equal(orders[0].recovered.reason, 'reservation-missing');
   assert.equal(orders[0].recovered.stockChanged, false);
   assert.equal(orders[0].fulfillmentType, 'ship');
-  assert.equal(w.mails.length, 1, 'only the original pre-restore email; none for the recovery');
+  assert.equal(w.mails.length, 2, 'the original pre-restore email plus the recovered order email');
+  assert.equal(w.mails[1].sessionId, afterSessionId);
   assert.deepEqual(stockOf(w.file), [3, 3, 3, 3]);
   // Another retry is a no-op: still one order.
   assert.equal((await webhook(p, paid('evt_after_T_retry2', w.sessions[afterSessionId]))).status, 200);
   assert.equal((await call(p.server, 'GET', '/api/admin/orders', null, TOKEN)).json.orders.length, 1);
+  assert.equal(w.mails.length, 2, 'a retry does not resend the recovered order email');
   // A refund of the recovered order is recorded without adding stock.
   const rid = w.sessions[afterSessionId].metadata.reservation_id;
   const refund = await webhook(p, { id: 'evt_refund_recovered', type: 'charge.refunded', data: { object: { id: 'ch_fx1', amount: 4392, amount_refunded: 4392, metadata: { reservation_id: rid } } } });

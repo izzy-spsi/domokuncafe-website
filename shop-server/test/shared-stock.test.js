@@ -348,7 +348,7 @@ test('restore and reconciliation with shared stock: restored file stays closed, 
   assert.equal(h.inventory, 'unconfirmed');
   assert.deepEqual(h.unconfirmed, ['pink-classic:shared', 'white-chef:shared']);
   assert.equal(h.sellable, false);
-  // The guest paid after the backup: the reservation is gone, so it is recovered without a stock change or email.
+  // The guest paid after the backup: the reservation is gone, so it is recovered without a stock change, and the order email is sent (Izzy, Dec 16, 2026).
   assert.equal((await webhook(p, paid('evt_rs_paid', w.sessions[sid]))).status, 200);
   const d = fileOf(w);
   const rec = d.reservations[w.sessions[sid].metadata.reservation_id];
@@ -356,7 +356,9 @@ test('restore and reconciliation with shared stock: restored file stays closed, 
   assert.equal(rec.stockPool, 'shared');
   assert.equal(rec.recovered.stockChanged, false);
   assert.equal(d.variants['pink-classic'].shared, 3);
-  assert.equal(w.mails.length, 0);
+  assert.equal(w.mails.length, 1, 'recovered order sends the order email');
+  assert.equal((await webhook(p, paid('evt_rs_paid_retry', w.sessions[sid]))).status, 200);
+  assert.equal(w.mails.length, 1, 'a retry does not resend it');
   // A refund on the recovered order records the amount only.
   assert.equal((await webhook(p, refunded('evt_rs_ref', w.sessions[sid], 2400, 2400))).status, 200);
   assert.equal(fileOf(w).variants['pink-classic'].shared, 3);
