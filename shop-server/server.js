@@ -62,14 +62,6 @@ function assertTestKey(key) {
   process.exit(1);
 }
 
-// A live key takes real money, so it also needs the inventory guard on.
-function assertInventoryGuard(key, env = process.env) {
-  if (!key || key.startsWith('sk_test_') || key.startsWith('rk_test_')) return true;
-  if (env.INVENTORY_REQUIRE_CONFIRMED === 'true') return true;
-  console.error('A live STRIPE_SECRET_KEY needs INVENTORY_REQUIRE_CONFIRMED=true. Refusing to start.');
-  return false;
-}
-
 function httpError(status, message, extra) {
   const error = new Error(message);
   error.status = status;
@@ -772,7 +764,6 @@ function previewOrder() {
 function main() {
   loadEnvFile();
   assertTestKey(process.env.STRIPE_SECRET_KEY || '');
-  if (!assertInventoryGuard(process.env.STRIPE_SECRET_KEY || '')) process.exit(1);
   if (process.env.INVENTORY_REQUIRE_CONFIRMED === 'true') {
     console.log('Inventory guard on: no default stock; orders wait until every count is confirmed.');
   }
@@ -798,4 +789,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { createApp, loadEnvFile, assertTestKey, assertInventoryGuard, publicSession, previewOrder };
+module.exports = { createApp, loadEnvFile, assertTestKey, publicSession, previewOrder };

@@ -4,9 +4,10 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const http = require('http');
+const { spawn } = require('node:child_process');
 const { Inventory, seed } = require('../inventory');
 const { NotifyList } = require('../notify');
-const { createApp, assertInventoryGuard } = require('../server');
+const { createApp, assertTestKey } = require('../server');
 
 // Test-only values. They are fixtures, not proposed production counts.
 const TOKEN = 'test-admin-token-0123456789abcdef';
@@ -272,20 +273,108 @@ test('guard on via INVENTORY_REQUIRE_CONFIRMED=true; any other value leaves it o
   assert.equal(fs.existsSync(path.join(dir, 'inventory.json')), false);
 });
 
-test('a live Stripe key refuses to start without the guard; test keys and no key are unaffected', () => {
+test('a live Stripe key starts with STRIPE_ALLOW_LIVE=true while the inventory guard stays off', () => {
+  const live = 'sk_' + 'live_' + 'placeholder';
+  const restricted = 'rk_' + 'live_' + 'placeholder';
+  const saved = {
+    allow: process.env.STRIPE_ALLOW_LIVE,
+    guard: process.env.INVENTORY_REQUIRE_CONFIRMED,
+  };
   const errors = console.error;
+  const warns = console.warn;
+  const exit = process.exit;
+  const exits = [];
   console.error = () => {};
+  console.warn = () => {};
+  process.exit = (code) => { exits.push(code); };
   try {
-    const live = 'sk_' + 'live_' + 'placeholder';
-    const restricted = 'rk_' + 'live_' + 'placeholder';
-    assert.equal(assertInventoryGuard('', {}), true);
-    assert.equal(assertInventoryGuard('sk_test_placeholder', {}), true);
-    assert.equal(assertInventoryGuard('rk_test_placeholder', {}), true);
-    assert.equal(assertInventoryGuard(live, {}), false);
-    assert.equal(assertInventoryGuard(restricted, {}), false);
-    assert.equal(assertInventoryGuard(live, { INVENTORY_REQUIRE_CONFIRMED: 'yes' }), false);
-    assert.equal(assertInventoryGuard(live, { INVENTORY_REQUIRE_CONFIRMED: 'true' }), true);
+    delete process.env.STRIPE_ALLOW_LIVE;
+    delete process.env.INVENTORY_REQUIRE_CONFIRMED;
+    assertTestKey(live);
+    assert.deepEqual(exits, [1]);
+
+    exits.length = 0;
+    process.env.STRIPE_ALLOW_LIVE = 'true';
+    for (const key of [live, restricted]) {
+      assertTestKey(key);
+    }
+    assert.deepEqual(exits, []);
+
+    process.env.INVENTORY_REQUIRE_CONFIRMED = 'yes';
+    assertTestKey(live);
+    assert.deepEqual(exits, []);
+
+    exits.length = 0;
+    delete process.env.STRIPE_ALLOW_LIVE;
+    delete process.env.INVENTORY_REQUIRE_CONFIRMED;
+    assertTestKey('');
+    assertTestKey('sk_test_placeholder');
+    assertTestKey('rk_test_placeholder');
+    assert.deepEqual(exits, []);
   } finally {
     console.error = errors;
+    console.warn = warns;
+    process.exit = exit;
+    if (saved.allow === undefined) delete process.env.STRIPE_ALLOW_LIVE;
+    else process.env.STRIPE_ALLOW_LIVE = saved.allow;
+    if (saved.guard === undefined) delete process.env.INVENTORY_REQUIRE_CONFIRMED;
+    else process.env.INVENTORY_REQUIRE_CONFIRMED = saved.guard;
   }
+});
+
+function bootShop(extra) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'domo-shop-boot-'));
+  const live = 'sk_' + 'live_' + 'placeholder';
+  const env = Object.assign({}, process.env, {
+    STRIPE_SECRET_KEY: live,
+    STRIPE_ALLOW_LIVE: '',
+    INVENTORY_REQUIRE_CONFIRMED: '',
+    INVENTORY_PATH: path.join(dir, 'inventory.json'),
+    NOTIFY_PATH: path.join(dir, 'notify.json'),
+    PORT: '0',
+    SHOP_SALES_PAUSED: '',
+    INVENTORY_CONFIRMED_AFTER: '',
+    SHOP_SHARED_STOCK: '',
+  }, extra);
+  const child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+    env,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let stdout = '';
+  let stderr = '';
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => child.kill('SIGTERM'), 8000);
+    child.stdout.on('data', (chunk) => {
+      stdout += chunk;
+      if (stdout.includes('Domo Cafe shop server on port')) child.kill('SIGTERM');
+    });
+    child.stderr.on('data', (chunk) => { stderr += chunk; });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolve({
+        started: stdout.includes('Domo Cafe shop server on port'),
+        code,
+        stdout,
+        stderr,
+      });
+    });
+  });
+}
+
+test('shop-server boots a live key when STRIPE_ALLOW_LIVE=true and the inventory guard is unset', async () => {
+  const refused = await bootShop({});
+  assert.equal(refused.started, false);
+  assert.equal(refused.code, 1);
+  assert.match(refused.stderr, /not a test key/);
+  assert.equal(refused.stderr.includes('INVENTORY_REQUIRE_CONFIRMED'), false);
+
+  const allowed = await bootShop({ STRIPE_ALLOW_LIVE: 'true' });
+  assert.equal(allowed.started, true);
+  assert.equal(allowed.stdout.includes('Inventory guard on'), false);
+  assert.equal(allowed.stderr.includes('INVENTORY_REQUIRE_CONFIRMED'), false);
+  assert.match(allowed.stderr, /STRIPE_ALLOW_LIVE is set/);
+
+  const guarded = await bootShop({ STRIPE_ALLOW_LIVE: 'true', INVENTORY_REQUIRE_CONFIRMED: 'true' });
+  assert.equal(guarded.started, true);
+  assert.match(guarded.stdout, /Inventory guard on/);
 });
