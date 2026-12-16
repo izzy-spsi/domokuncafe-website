@@ -157,10 +157,58 @@
     });
   }
 
+  function visibleShipSelected() {
+    var shown = {};
+    visible().forEach(function (order) { shown[order.id] = true; });
+    return shipSelected().filter(function (order) { return shown[order.id]; });
+  }
+
+  function hiddenShipSelected() {
+    var shown = {};
+    visible().forEach(function (order) { shown[order.id] = true; });
+    return shipSelected().filter(function (order) { return !shown[order.id]; });
+  }
+
+  function includeHiddenChecked() {
+    var box = $('[data-include-hidden]');
+    var label = $('[data-include-hidden-label]');
+    return Boolean(box && label && !label.hidden && box.checked);
+  }
+
+  function renderHiddenSelection() {
+    var hidden = hiddenShipSelected();
+    var note = $('[data-hidden-selection]');
+    var includeLabel = $('[data-include-hidden-label]');
+    var include = $('[data-include-hidden]');
+    if (!hidden.length) {
+      note.hidden = true;
+      note.textContent = '';
+      includeLabel.hidden = true;
+      include.checked = false;
+      return;
+    }
+    note.hidden = false;
+    includeLabel.hidden = false;
+    var lines = hidden.map(function (order) {
+      return shortId(order.id) + ' ' + (order.customerName || 'customer') + ' (' + label(order.fulfillmentStatus) + ')';
+    });
+    note.textContent = hidden.length + ' selected ' + (hidden.length === 1 ? 'order is' : 'orders are')
+      + ' hidden by this filter: ' + lines.join('; ')
+      + '. They are not printed unless Include hidden orders is checked.';
+  }
+
   function updateSelectedButton() {
+    renderHiddenSelection();
     var button = $('[data-print-labels]');
-    var n = shipSelected().length;
-    button.textContent = n ? ('Print labels for selected (' + n + ')') : 'Print labels for selected';
+    var shown = visibleShipSelected();
+    var hidden = hiddenShipSelected();
+    var include = includeHiddenChecked();
+    var clear = $('[data-clear-selection]');
+    clear.disabled = shipSelected().length === 0;
+    if (!shipSelected().length) button.textContent = 'Print labels for selected';
+    else if (hidden.length && include) button.textContent = 'Print labels for selected (' + (shown.length + hidden.length) + ', including ' + hidden.length + ' hidden)';
+    else if (hidden.length) button.textContent = 'Print labels for selected (' + shown.length + ' shown)';
+    else button.textContent = 'Print labels for selected (' + shown.length + ')';
     var head = $('[data-select-ship]');
     var ships = visible().filter(function (order) { return order.fulfillmentType === 'ship'; });
     var chosen = ships.filter(function (order) { return state.selected[order.id]; }).length;
@@ -215,7 +263,12 @@
     updateSelectedButton();
   }
 
-  $('[data-filter]').addEventListener('change', function (event) { state.filter = event.target.value; renderOrders(); });
+  $('[data-filter]').addEventListener('change', function (event) {
+    state.filter = event.target.value;
+    var include = $('[data-include-hidden]');
+    if (include) include.checked = false;
+    renderOrders();
+  });
   $('[data-refresh]').addEventListener('click', loadOrders);
   $('[data-print-paid]').addEventListener('click', function () {
     var paid = state.orders.filter(function (o) { return o.fulfillmentStatus === 'paid'; });
@@ -230,9 +283,20 @@
     });
     renderOrders();
   });
+  $('[data-include-hidden]').addEventListener('change', updateSelectedButton);
+  $('[data-clear-selection]').addEventListener('click', function () {
+    state.selected = {};
+    var include = $('[data-include-hidden]');
+    if (include) include.checked = false;
+    renderOrders();
+  });
   $('[data-print-labels]').addEventListener('click', function () {
-    var chosen = shipSelected();
-    if (!chosen.length) return alert('Select ship orders to print. Cafe pickup orders do not get a mailing label.');
+    var hidden = hiddenShipSelected();
+    var chosen = includeHiddenChecked() ? shipSelected() : visibleShipSelected();
+    if (!chosen.length) {
+      if (hidden.length) return alert('The selected orders are hidden by this filter. Check Include hidden orders, or show them and print.');
+      return alert('Select ship orders to print. Cafe pickup orders do not get a mailing label.');
+    }
     printMailingLabels(chosen);
   });
 
