@@ -108,6 +108,7 @@ function variantName(id) {
 
 function stockMessage(error) {
   const name = variantName(error.variantId);
+  if (error.shared) return 'Not enough ' + name + ' sets left.';
   const where = error.location === 'cafe' ? 'for cafe pickup' : 'to ship';
   return 'Not enough ' + name + ' sets ' + where + '.';
 }
@@ -141,6 +142,11 @@ function createApp(options = {}) {
     ? options.confirmedAfter
     : (process.env.INVENTORY_CONFIRMED_AFTER || null);
   if (confirmedAfter) inventory.setConfirmedAfter(confirmedAfter);
+  // Opt-in (SHOP_SHARED_STOCK=true): one count per design for pickup and ship.
+  const sharedStock = options.sharedStock != null
+    ? Boolean(options.sharedStock)
+    : process.env.SHOP_SHARED_STOCK === 'true';
+  if (sharedStock) inventory.sharedStock = true;
   const notify = options.notify || new NotifyList(process.env.NOTIFY_PATH || path.join(__dirname, 'data', 'notify.json'));
   const stripe = options.stripe !== undefined
     ? options.stripe
@@ -187,7 +193,8 @@ function createApp(options = {}) {
   // after a redeploy it means /data is not persistent), 'error' (unreadable).
   function inventoryState() {
     if (!inventory.filePath) return 'ok';
-    if (!fs.existsSync(inventory.filePath)) return 'seed';
+    // Shared stock never seeds. A missing file is empty, not the 50/50 defaults.
+    if (!fs.existsSync(inventory.filePath)) return inventory.sharedStock ? 'empty' : 'seed';
     try {
       inventory.read();
       return 'ok';
@@ -215,6 +222,10 @@ function createApp(options = {}) {
     // The pause fields appear only when set, so health is unchanged without them.
     const pauseFields = {};
     if (inventory.salesPaused) pauseFields.salesPaused = true;
+    if (inventory.sharedStock) {
+      pauseFields.stockMode = 'shared';
+      pauseFields.otherPoolHolds = inventory.otherPoolHolds();
+    }
     if (inventory.confirmedAfterInfo && inventory.confirmedAfterInfo()) pauseFields.confirmedAfter = inventory.confirmedAfterInfo();
     if (guardOn) {
       const readiness = inventory.readiness();
@@ -240,6 +251,7 @@ function createApp(options = {}) {
       admin: adminToken.length >= 24,
     };
     if (inventory.salesPaused) Object.assign(body, { sellable: false }, pauseFields);
+    else if (inventory.sharedStock) Object.assign(body, pauseFields);
     res.status(inventoryStatus === 'error' ? 503 : 200).json(body);
   });
 
@@ -759,6 +771,9 @@ function main() {
   if (!assertInventoryGuard(process.env.STRIPE_SECRET_KEY || '')) process.exit(1);
   if (process.env.INVENTORY_REQUIRE_CONFIRMED === 'true') {
     console.log('Inventory guard on: no default stock; orders wait until every count is confirmed.');
+  }
+  if (process.env.SHOP_SHARED_STOCK === 'true') {
+    console.log('Shared stock (SHOP_SHARED_STOCK=true): one count per design for pickup and ship.');
   }
   if (process.env.SHOP_SALES_PAUSED === 'true') {
     console.log('Sales paused (SHOP_SALES_PAUSED=true): no new checkouts; webhooks, sweep, and admin still run.');

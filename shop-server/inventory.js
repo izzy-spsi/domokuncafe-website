@@ -1,6 +1,8 @@
 /**
  * File-backed inventory. One process should own the file (one Railway replica
  * plus a volume). Stock is split by location: cafe = pickup, home = ship.
+ * With shared stock on (SHOP_SHARED_STOCK=true) each design has one count,
+ * variants[id].shared, that pickup and ship reservations both draw from once.
  * A reservation decrements stock immediately so two checkouts cannot sell the
  * same set. Webhooks fulfill, release, or restore that reservation.
  */
@@ -50,6 +52,7 @@ class Inventory {
     this.filePath = filePath;
     this.requireConfirmed = Boolean(options.requireConfirmed);
     this.salesPaused = Boolean(options.salesPaused);
+    this.sharedStock = Boolean(options.sharedStock);
     this.setConfirmedAfter(options.confirmedAfter);
     this.queue = Promise.resolve();
   }
@@ -98,7 +101,8 @@ class Inventory {
       data.events = data.events || {};
       return data;
     } catch (error) {
-      if (error.code === 'ENOENT') return this.requireConfirmed ? emptyState() : seed();
+      // Shared stock never seeds: a missing file has no shared count until staff enter one.
+      if (error.code === 'ENOENT') return this.requireConfirmed || this.sharedStock ? emptyState() : seed();
       throw error;
     }
   }
@@ -121,10 +125,31 @@ class Inventory {
     return { state, sellable: state === 'ok' && !this.salesPaused, unconfirmed };
   }
 
+  /** Stock pools counted for each design: cafe and home, or one shared pool. */
+  pools() {
+    return this.sharedStock ? ['shared'] : ['cafe', 'home'];
+  }
+
+  /** Where a reservation for this fulfillment location takes stock from. */
+  poolFor(location) {
+    return this.sharedStock ? 'shared' : location;
+  }
+
+  /** Stock goes back to the pool it was taken from, even if the mode changed since. */
+  poolOf(reservation) {
+    return (reservation && reservation.stockPool) || reservation.location;
+  }
+
+  /** Held reservations that took stock from a pool the current mode does not count. */
+  otherPoolHolds() {
+    const counted = this.pools();
+    return this.listHeld().filter((reservation) => !counted.includes(this.poolOf(reservation))).length;
+  }
+
   allSlots() {
     const slots = [];
     for (const id of Object.keys(VARIANTS)) {
-      for (const location of ['cafe', 'home']) slots.push(id + ':' + location);
+      for (const location of this.pools()) slots.push(id + ':' + location);
     }
     return slots;
   }
@@ -159,20 +184,13 @@ class Inventory {
   available(variantId, location) {
     const data = this.read();
     const row = data.variants[variantId];
-    if (!row || typeof row[location] !== 'number' || row[location] < 0) return 0;
-    return row[location];
+    const pool = this.poolFor(location);
+    if (!row || typeof row[pool] !== 'number' || row[pool] < 0) return 0;
+    return row[pool];
   }
 
   publicStock() {
-    const data = this.read();
-    const variants = {};
-    for (const id of Object.keys(VARIANTS)) {
-      const row = data.variants[id] || {};
-      const cafe = typeof row.cafe === 'number' && row.cafe > 0 ? row.cafe : 0;
-      const home = typeof row.home === 'number' && row.home > 0 ? row.home : 0;
-      variants[id] = { cafe, home, total: cafe + home };
-    }
-    return { variants };
+    return this.stockSnapshot(this.read());
   }
 
   findByCartToken(cartToken) {
@@ -207,26 +225,32 @@ class Inventory {
       if (this.requireConfirmed && !fs.existsSync(this.filePath)) throw guardError();
       const data = this.read();
       this.assertSellable(data);
-      for (const item of items) {
-        const row = data.variants[item.variantId];
-        const have = row && typeof row[location] === 'number' ? row[location] : 0;
-        if (have < item.qty) {
+      const pool = this.poolFor(location);
+      // Sum lines per design so a cart can never take more than the one count holds.
+      const wanted = {};
+      for (const item of items) wanted[item.variantId] = (wanted[item.variantId] || 0) + item.qty;
+      for (const [variantId, qty] of Object.entries(wanted)) {
+        const row = data.variants[variantId];
+        const have = row && typeof row[pool] === 'number' ? row[pool] : 0;
+        if (have < qty) {
           const error = new Error('Not enough in stock.');
           error.status = 409;
           error.stock = this.stockSnapshot(data);
-          error.variantId = item.variantId;
+          error.variantId = variantId;
           error.location = location;
+          if (this.sharedStock) error.shared = true;
           throw error;
         }
       }
       for (const item of items) {
-        data.variants[item.variantId][location] -= item.qty;
+        data.variants[item.variantId][pool] -= item.qty;
       }
       const id = 'res_' + crypto.randomBytes(9).toString('hex');
       data.reservations[id] = {
         id,
         status: 'held',
         location,
+        ...(this.sharedStock ? { stockPool: 'shared' } : {}),
         cartToken: cartToken || null,
         items: items.map((item) => ({ variantId: item.variantId, qty: item.qty })),
         sessionId: null,
@@ -325,6 +349,7 @@ class Inventory {
         id: reservationId,
         status: 'fulfilled',
         location,
+        ...(this.sharedStock ? { stockPool: 'shared' } : {}),
         cartToken: null,
         items: items.map((item) => ({ variantId: item.variantId, qty: item.qty })),
         sessionId: sessionId || null,
@@ -427,7 +452,7 @@ class Inventory {
   /** Set a stock count after a physical count. Logged with the reason. */
   setStock(variantId, location, count, reason) {
     return this.lock(() => {
-      if (!VARIANTS[variantId] || (location !== 'cafe' && location !== 'home')) {
+      if (!VARIANTS[variantId] || !this.pools().includes(location)) {
         const error = new Error('Unknown variant or location.');
         error.status = 400;
         throw error;
@@ -438,7 +463,7 @@ class Inventory {
         throw error;
       }
       const data = this.read();
-      if (!data.variants[variantId]) data.variants[variantId] = { cafe: 0, home: 0 };
+      if (!data.variants[variantId]) data.variants[variantId] = this.sharedStock ? {} : { cafe: 0, home: 0 };
       const before = data.variants[variantId][location] || 0;
       data.variants[variantId][location] = count;
       const at = Date.now();
@@ -458,8 +483,9 @@ class Inventory {
     const counts = {};
     for (const reservation of this.listHeld()) {
       for (const item of reservation.items || []) {
-        counts[item.variantId] = counts[item.variantId] || { cafe: 0, home: 0 };
+        counts[item.variantId] = counts[item.variantId] || (this.sharedStock ? { cafe: 0, home: 0, shared: 0 } : { cafe: 0, home: 0 });
         counts[item.variantId][reservation.location] += item.qty;
+        if (this.sharedStock && this.poolOf(reservation) === 'shared') counts[item.variantId].shared += item.qty;
       }
     }
     return counts;
@@ -505,7 +531,7 @@ class Inventory {
         const nextUnits = unitsForAmount(item.qty, amount, amountRefunded);
         const delta = nextUnits - prevUnits;
         if (delta > 0) {
-          this.addStock(data, item.variantId, reservation.location, delta);
+          this.addStock(data, item.variantId, this.poolOf(reservation), delta);
           restored.push({ variantId: item.variantId, qty: delta });
         }
       }
@@ -518,17 +544,27 @@ class Inventory {
   }
 
   returnItems(data, reservation, items) {
-    for (const item of items) this.addStock(data, item.variantId, reservation.location, item.qty);
+    for (const item of items) this.addStock(data, item.variantId, this.poolOf(reservation), item.qty);
   }
 
   addStock(data, variantId, location, qty) {
-    if (!data.variants[variantId]) data.variants[variantId] = { cafe: 0, home: 0 };
+    if (!data.variants[variantId]) data.variants[variantId] = location === 'shared' ? {} : { cafe: 0, home: 0 };
     const current = data.variants[variantId][location];
     data.variants[variantId][location] = (typeof current === 'number' ? current : 0) + qty;
   }
 
   stockSnapshot(data) {
     const variants = {};
+    if (this.sharedStock) {
+      // One count per design. cafe and home both show it so the storefront caps
+      // each fulfillment at the shared count; total is that count, not a sum.
+      for (const id of Object.keys(VARIANTS)) {
+        const row = data.variants[id] || {};
+        const shared = typeof row.shared === 'number' && row.shared > 0 ? row.shared : 0;
+        variants[id] = { cafe: shared, home: shared, total: shared, shared };
+      }
+      return { variants, stockMode: 'shared' };
+    }
     for (const id of Object.keys(VARIANTS)) {
       const row = data.variants[id] || {};
       const cafe = typeof row.cafe === 'number' && row.cafe > 0 ? row.cafe : 0;

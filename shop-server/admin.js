@@ -207,7 +207,16 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
   router.get('/inventory', (req, res) => {
     const stock = inventory.publicStock().variants;
     const held = inventory.heldCounts();
-    const variants = Object.keys(VARIANTS).map((id) => ({
+    const shared = Boolean(inventory.sharedStock);
+    const variants = Object.keys(VARIANTS).map((id) => (shared ? {
+      variantId: id,
+      sku: VARIANTS[id].sku,
+      name: VARIANTS[id].name,
+      sharedAvailable: stock[id].shared,
+      sharedHeldInCheckout: (held[id] && held[id].shared) || 0,
+      cafeHeldInCheckout: (held[id] && held[id].cafe) || 0,
+      homeHeldInCheckout: (held[id] && held[id].home) || 0,
+    } : {
       variantId: id,
       sku: VARIANTS[id].sku,
       name: VARIANTS[id].name,
@@ -217,6 +226,7 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
       homeHeldInCheckout: (held[id] && held[id].home) || 0,
     }));
     const payload = { variants, adjustments: inventory.adjustments().slice(-50).reverse() };
+    if (shared) Object.assign(payload, { stockMode: 'shared', otherPoolHolds: inventory.otherPoolHolds() });
     if (inventory.requireConfirmed) {
       const readiness = inventory.readiness();
       payload.guard = { state: readiness.state, sellable: readiness.sellable, unconfirmed: readiness.unconfirmed };

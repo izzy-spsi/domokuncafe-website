@@ -64,9 +64,10 @@
       </section>
 
       <section data-panel="stock" hidden>
-        <p class="hint">Cafe pickup stock and ship-from-home stock are separate. A pickup order only takes cafe stock; a shipped order only takes home stock. “Held” = in an open checkout right now.</p>
+        <p class="hint" data-stock-separate-hint>Cafe pickup stock and ship-from-home stock are separate. A pickup order only takes cafe stock; a shipped order only takes home stock. “Held” = in an open checkout right now.</p>
+        <p class="hint" data-stock-shared-hint hidden>One count per set, shared by pickup and shipping. Every order, pickup or ship, takes from the same count once. “Held” = in an open checkout right now.</p>
         <table>
-          <thead><tr><th>Set</th><th>SKU</th><th>Cafe (pickup)</th><th>Home (ship)</th><th>Held cafe</th><th>Held home</th></tr></thead>
+          <thead><tr data-stock-head><th>Set</th><th>SKU</th><th>Cafe (pickup)</th><th>Home (ship)</th><th>Held cafe</th><th>Held home</th></tr></thead>
           <tbody data-stock></tbody>
         </table>
         <form data-stock-form class="card">

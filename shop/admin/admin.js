@@ -506,10 +506,27 @@
     api('/api/admin/inventory').then(function (json) {
       var body = $('[data-stock]');
       var select = $('[data-variant-select]');
+      var shared = json.stockMode === 'shared';
       body.textContent = '';
       select.textContent = '';
+      $('[data-stock-separate-hint]').hidden = shared;
+      $('[data-stock-shared-hint]').hidden = !shared;
+      $('[data-stock-head]').textContent = '';
+      (shared ? ['Set', 'SKU', 'On hand (pickup or ship)', 'Held pickup', 'Held ship']
+        : ['Set', 'SKU', 'Cafe (pickup)', 'Home (ship)', 'Held cafe', 'Held home']).forEach(function (t) {
+        $('[data-stock-head]').appendChild(el('th', { text: t }));
+      });
+      var loc = $('[data-stock-form]').location;
+      loc.textContent = '';
+      (shared ? [['shared', 'On hand (pickup or ship)']] : [['cafe', 'Cafe (pickup)'], ['home', 'Home (ship)']]).forEach(function (o) {
+        loc.appendChild(el('option', { value: o[0], text: o[1] }));
+      });
       json.variants.forEach(function (v) {
-        body.appendChild(el('tr', {}, [
+        body.appendChild(el('tr', {}, shared ? [
+          el('td', { text: v.name }), el('td', { text: v.sku }),
+          el('td', { text: String(v.sharedAvailable) }),
+          el('td', { text: String(v.cafeHeldInCheckout) }), el('td', { text: String(v.homeHeldInCheckout) }),
+        ] : [
           el('td', { text: v.name }), el('td', { text: v.sku }),
           el('td', { text: String(v.cafeAvailable) }), el('td', { text: String(v.homeAvailable) }),
           el('td', { text: String(v.cafeHeldInCheckout) }), el('td', { text: String(v.homeHeldInCheckout) }),
