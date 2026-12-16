@@ -32,13 +32,29 @@ if (SHOP_ONLY_HOST) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return res.status(405).end();
     const p = req.path;
     const qs = req.originalUrl.slice(req.path.length);
+    // Refuse encoded traversal (for example /shop/..%2fpackage.json) and repo docs.
+    let decoded;
+    try { decoded = decodeURIComponent(p); } catch (error) { return res.status(400).end(); }
+    if (decoded.includes('..') || decoded.includes('\\') || /%2f|%5c/i.test(p) || /\.md$/i.test(decoded)) {
+      return res.status(404).type('text/plain').send('Not found');
+    }
     if (p === '/') return res.redirect(302, '/shop/' + qs);
     if (p === '/robots.txt') return res.type('text/plain').send(SHOP_ROBOTS);
     if (p === '/shop') return res.redirect(301, '/shop/' + qs);
     if (p.startsWith('/shop/') || p.startsWith('/assets/') || SHOP_SHARED_FILES.has(p)) return next();
     return res.redirect(301, MARKETING_SITE_URL + req.originalUrl);
   });
-  app.use(express.static(root));
+  // Serve only the shop and asset folders and the named shared files, each
+  // from its own root, so nothing outside them can be resolved.
+  app.use('/shop', express.static(path.join(root, 'shop')));
+  app.use('/assets', express.static(path.join(root, 'assets')));
+  for (const file of SHOP_SHARED_FILES) {
+    app.get(file, (req, res, next) => {
+      const full = path.join(root, file);
+      if (!fs.existsSync(full)) return next();
+      res.sendFile(full);
+    });
+  }
   app.use((req, res) => {
     const notFound = path.join(root, 'shop', '404.html');
     if (fs.existsSync(notFound)) return res.status(404).sendFile(notFound);
