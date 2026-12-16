@@ -516,11 +516,16 @@ function createApp(options = {}) {
     return paymentIntent.metadata && paymentIntent.metadata.reservation_id;
   }
 
-  async function refreshOrder(reservationId, { force } = {}) {
+  /**
+   * Copy order details from Stripe. rereadSession re-reads the Checkout session
+   * even when a snapshot is stored, so a partial ship-to snapshot can be fixed.
+   * Only the staff POST /api/admin/orders/:id/refresh passes it.
+   */
+  async function refreshOrder(reservationId, { force, rereadSession } = {}) {
     let reservation = inventory.get(reservationId);
     if (!reservation || reservation.status !== 'fulfilled' || !stripe) return reservation;
     const order = reservation.order || {};
-    if (!order.sessionId && reservation.sessionId) {
+    if (reservation.sessionId && (!order.sessionId || rereadSession)) {
       const session = await stripe.checkout.sessions.retrieve(reservation.sessionId);
       reservation = await inventory.setOrder(reservationId, snapshotFromSession(session));
     }

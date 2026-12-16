@@ -4,6 +4,18 @@
  *
  * A mailing label is the ship-to address. This router does not buy postage.
  *
+ * Every GET here is read-only: it reads the stored inventory file and never
+ * calls Stripe or writes a file. GET /orders/:id ignores ?refresh=1 and still
+ * answers from the stored order. Reading an order from Stripe is a deliberate,
+ * per-order POST /orders/:id/refresh (staff page: Refresh from Stripe, with a
+ * confirmation). That POST stores the details; it never sends email and never
+ * changes fulfillment status.
+ *
+ * A stored sessionId is not proof that the customer details are complete. A
+ * ship order whose stored ship-to lacks a name, line 1, city, state, or postal
+ * code is listed with missingDetails ['customer'], detailsLoaded false, and its
+ * mailing-label GET answers 409 so an incomplete address cannot print.
+ *
  * Auth: `Authorization: Bearer <ADMIN_TOKEN>`. ADMIN_TOKEN must be at least 24
  * characters. Without it every admin route answers 503, so a missing env var
  * fails closed.
@@ -20,6 +32,40 @@ function tokenMatches(given, expected) {
   return crypto.timingSafeEqual(a, b);
 }
 
+const MISSING_TEXT = {
+  customer: 'customer name, email, phone, and ship-to address',
+  fees: 'Stripe fee and net',
+};
+
+function cleanText(value) {
+  return String(value || '').replace(/\s+/g, ' ').trim();
+}
+
+function shipToIncomplete(reservation) {
+  const order = reservation.order || {};
+  const address = order.shippingAddress || {};
+  const hasName = Boolean(cleanText(address.name) || cleanText(order.customerName));
+  return !hasName || !cleanText(address.line1) || !cleanText(address.city) || !cleanText(address.state) || !cleanText(address.postalCode);
+}
+
+function missingDetails(reservation) {
+  const order = reservation.order || {};
+  const missing = [];
+  const ship = reservation.location !== 'cafe';
+  // sessionId alone is not enough: a stored snapshot can still lack the ship-to address.
+  if (!order.sessionId || (ship && shipToIncomplete(reservation))) missing.push('customer');
+  if (!order.financials) missing.push('fees');
+  return missing;
+}
+
+function missingMessage(reservation) {
+  const missing = missingDetails(reservation);
+  if (!missing.length) return '';
+  return 'Not stored on the shop server yet: ' + missing.map((key) => MISSING_TEXT[key]).join('; ')
+    + '. Use Refresh from Stripe on this order to read it from Stripe and store it here.'
+    + ' Refreshing does not send email or change fulfillment status.';
+}
+
 function adminView(reservation, exportRow) {
   const order = reservation.order || {};
   const row = exportRow(reservation);
@@ -31,7 +77,9 @@ function adminView(reservation, exportRow) {
     billingAddress: order.billingAddress || null,
     history: (reservation.fulfillment && reservation.fulfillment.history) || [],
     tracking: (reservation.fulfillment && reservation.fulfillment.tracking) || null,
-    detailsLoaded: Boolean(order.sessionId),
+    detailsLoaded: Boolean(order.sessionId) && !missingDetails(reservation).includes('customer'),
+    missingDetails: missingDetails(reservation),
+    missingMessage: missingMessage(reservation),
     stripeRefresh: {
       available: Boolean(reservation.sessionId || order.sessionId),
       explanation: 'Retrieves this order from Stripe and stores the name, email, phone, address, and fee on this shop. It does not send email and does not change fulfillment status.',
@@ -64,12 +112,22 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
     try {
       const reservation = inventory.get(req.params.id);
       if (!reservation || reservation.status !== 'fulfilled') return res.status(404).json({ error: 'Order not found.' });
-      res.json(mailingLabelForOrder(adminView(reservation, exportRow)));
+      const view = adminView(reservation, exportRow);
+      if (view.fulfillmentType === 'ship' && view.missingDetails.includes('customer')) {
+        return res.status(409).json({
+          error: 'Order ' + req.params.id + ' has no complete ship-to address stored yet, so no labels were printed. '
+            + 'Use Refresh from Stripe on that order to read it from Stripe and store it, then print again. '
+            + 'Refreshing does not send email or change fulfillment status.',
+          missingDetails: view.missingDetails,
+        });
+      }
+      res.json(mailingLabelForOrder(view));
     } catch (error) {
       next(error);
     }
   });
 
+  // ?refresh=1 is ignored on purpose: a GET never reads Stripe or writes the order.
   router.get('/orders/:id', (req, res) => {
     const reservation = inventory.get(req.params.id);
     if (!reservation || reservation.status !== 'fulfilled') return res.status(404).json({ error: 'Order not found.' });
@@ -84,7 +142,7 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
       const before = inventory.get(req.params.id);
       if (!before || before.status !== 'fulfilled') return res.status(404).json({ error: 'Order not found.' });
       const statusBefore = (before.fulfillment && before.fulfillment.status) || 'paid';
-      const reservation = await refreshOrder(req.params.id, { force: true });
+      const reservation = await refreshOrder(req.params.id, { force: true, rereadSession: true });
       if (!reservation || reservation.status !== 'fulfilled') return res.status(404).json({ error: 'Order not found.' });
       const statusAfter = (reservation.fulfillment && reservation.fulfillment.status) || 'paid';
       if (statusAfter !== statusBefore) {

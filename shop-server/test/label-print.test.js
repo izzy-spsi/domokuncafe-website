@@ -896,3 +896,98 @@ test('refresh or a status update that changes the hidden orders resets Include h
     server.close();
   }
 });
+
+test('a partial ship-to address is flagged, stops the label print, and only a confirmed Refresh from Stripe reads Stripe', { timeout: 90000 }, async (t) => {
+  assert.ok(CHROME, 'Chrome is required');
+  const s = stores();
+  const calls = { sessions: 0, payments: 0 };
+  const sessions = {};
+  const stripe = {
+    checkout: { sessions: { async retrieve(id) { calls.sessions += 1; return sessions[id]; } } },
+    paymentIntents: { async retrieve() { calls.payments += 1; return fakeStripe().paymentIntents.retrieve(); } },
+  };
+  const { app, handleStripeEvent } = createApp({
+    inventory: s.inventory,
+    notify: s.notify,
+    stripe,
+    adminToken: TOKEN,
+    serveStatic: true,
+    automaticTax: false,
+    publicSiteUrl: 'http://127.0.0.1',
+    resendApiKey: '',
+    sendOrderMail: async () => {},
+  });
+  for (let i = 0; i < 2; i += 1) {
+    const session = shipSession('cs_whole_' + i, SIX[i], { line1: (200 + i) + ' Main St', city: 'Buena Park', state: 'CA', postal_code: '9062' + i, country: 'US' });
+    sessions[session.id] = session;
+    await paidOrder(s.inventory, handleStripeEvent, session);
+  }
+  const partialSession = shipSession('cs_partial_city', 'Pat Partial', { line1: '55 Elm St', city: 'Garden Grove', state: 'CA', postal_code: '92840', country: 'US' });
+  sessions[partialSession.id] = partialSession;
+  const partialId = await paidOrder(s.inventory, handleStripeEvent, partialSession);
+  await s.inventory.setOrder(partialId, { shippingAddress: { name: 'Pat Partial', line1: '55 Elm St', line2: '', city: '', state: 'CA', postalCode: '92840', country: 'US' } });
+  calls.sessions = 0;
+  calls.payments = 0;
+  const server = await listen(app);
+  const port = server.address().port;
+  const requests = [];
+  server.on('request', (req) => { requests.push(req.method + ' ' + String(req.url).split('?')[0]); });
+  let chrome;
+  let page;
+  t.after(() => {
+    if (page) page.ws.close();
+    if (chrome) chrome.chrome.kill();
+    server.close();
+    if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
+  });
+  const opened = await openStaff(port);
+  chrome = opened.chrome;
+  page = opened.page;
+  const run = (expression) => evaluate(page, expression);
+  await waitFor(page, 'document.querySelectorAll("[data-orders] tr").length === 3');
+  await run('window.__alerts = []; window.alert = function (m) { window.__alerts.push(String(m)); }; window.__confirms = []; window.__confirmAnswer = false; window.confirm = function (m) { window.__confirms.push(String(m)); return window.__confirmAnswer === true; };');
+  const notes = await run('Array.from(document.querySelectorAll("[data-missing-details]")).map(function (n) { return n.getAttribute("data-missing-details") + "|" + n.textContent; })');
+  assert.equal(notes.length, 1, 'only the partial order is flagged');
+  assert.ok(notes[0].startsWith(partialId + '|'));
+  assert.match(notes[0], /ship-to address/);
+  assert.match(notes[0], /Refresh from Stripe/);
+
+  await run('document.querySelector("[data-select-ship]").click()');
+  assert.match(await run('document.querySelector("[data-print-labels]").textContent'), /\(3\)/);
+  await run('document.querySelector("[data-print-labels]").click()');
+  await waitFor(page, 'window.__alerts.length > 0');
+  const blocked = await run('({ alert: window.__alerts[0], prints: window.__printed || 0, sheets: document.querySelectorAll(".label-sheet").length, labels: document.querySelectorAll(".mail-label").length })');
+  assert.match(blocked.alert, /no labels were printed/);
+  assert.match(blocked.alert, /Refresh from Stripe/);
+  assert.equal(blocked.prints, 0);
+  assert.equal(blocked.sheets, 0);
+  assert.equal(blocked.labels, 0);
+  assert.equal(calls.sessions, 0, 'page load and label GETs did not read Stripe');
+  assert.equal(calls.payments, 0);
+  assert.deepEqual(requests.filter((r) => r.startsWith('POST')), []);
+
+  // Declined confirmation: nothing is sent.
+  const refreshButton = 'document.querySelector("[data-stripe-refresh=' + "'" + partialId + "'" + ']")';
+  await run(refreshButton + '.click()');
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.equal(await run('window.__confirms.length'), 1);
+  assert.match(await run('window.__confirms[0]'), /does not send email/);
+  assert.match(await run('window.__confirms[0]'), /does not change fulfillment status/);
+  assert.deepEqual(requests.filter((r) => r.startsWith('POST')), []);
+  assert.equal(calls.sessions, 0);
+
+  // Confirmed: one POST for this one order, which re-reads its Checkout session.
+  await run('window.__confirmAnswer = true; ' + refreshButton + '.click()');
+  await waitFor(page, '!document.querySelector("[data-missing-details]")');
+  assert.deepEqual(requests.filter((r) => r.startsWith('POST')), ['POST /api/admin/orders/' + partialId + '/refresh']);
+  assert.equal(calls.sessions, 1);
+  const statuses = await run('fetch("/api/admin/orders", { headers: { Authorization: "Bearer " + ' + JSON.stringify(TOKEN) + ' } }).then(function (r) { return r.json(); }).then(function (j) { return j.orders.map(function (o) { return o.fulfillmentStatus; }); })');
+  assert.deepEqual(statuses, ['paid', 'paid', 'paid']);
+
+  await run('document.querySelector("[data-clear-selection]").click(); document.querySelector("[data-select-ship]").click(); document.querySelector("[data-print-labels]").click();');
+  await waitFor(page, 'document.querySelectorAll(".mail-label").length === 3 && (window.__printed || 0) === 1');
+  const labels = await run('Array.from(document.querySelectorAll(".mail-label")).map(function (n) { return n.innerText; }).join(" / ")');
+  assert.match(labels, /Garden Grove/);
+  assert.equal(calls.sessions, 1, 'printing after the refresh did not read Stripe again');
+  assert.deepEqual(requests.filter((r) => r.startsWith('POST') && r.includes('/status')), []);
+});

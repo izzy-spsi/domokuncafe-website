@@ -120,6 +120,9 @@
   }
 
   function refreshStoredOrder(order) {
+    var ok = window.confirm('Refresh order ' + shortId(order.id) + ' from Stripe?\n\n'
+      + ((order.stripeRefresh && order.stripeRefresh.explanation) || 'Retrieves this one order from Stripe and stores its details on this shop. It does not send email and does not change fulfillment status.'));
+    if (!ok) return Promise.resolve();
     return api('/api/admin/orders/' + encodeURIComponent(order.id) + '/refresh', { method: 'POST', body: {} })
       .then(loadOrders)
       .catch(function (error) { alert(error.message); });
@@ -140,13 +143,14 @@
       box.appendChild(el('button', { type: 'button', class: 'ghost', text: 'Mailing label', onclick: function () { printMailingLabels([order]); } }));
     }
     if (!order.detailsLoaded) {
-      box.appendChild(el('p', { class: 'small', text: 'Customer details are not stored on this order yet.' }));
+      box.appendChild(el('p', { class: 'small', 'data-missing-details': order.id, text: order.missingMessage || 'Customer details are not stored on this order yet.' }));
     }
     if (order.stripeRefresh && order.stripeRefresh.available) {
       box.appendChild(el('button', {
         type: 'button',
         class: 'ghost',
         text: 'Refresh from Stripe',
+        'data-stripe-refresh': order.id,
         title: order.stripeRefresh.explanation,
         onclick: function () { refreshStoredOrder(order); },
       }));
