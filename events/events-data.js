@@ -84,6 +84,7 @@ window.DOMO_EVENTS = {
       description: "Domo After Dark presents Domo's first birthday party at Domo Cafe. It is an exclusive after-hours celebration, and ticketed guests only. Each ticket includes one entrée of your choice, one drink of your choice, exclusive Domo birthday merchandise, birthday-themed photo opportunities, festive activities and birthday surprises, and after-hours access for ticketed guests.",
       link: window.DOMO_BIRTHDAY_TICKET_URL,
       linkLabel: "Get tickets",
+      soldOut: true,
       image: "/assets/events/domos-birthday-party.webp",
       imageAlt: "Domo's Birthday Party flyer"
     },

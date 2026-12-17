@@ -701,6 +701,7 @@
   <script src="seasons/seasons.js"></script>
   <link rel="stylesheet" href="/assets/reserve-highlight.css">
   <link rel="stylesheet" href="/assets/shop-new.css">
+  <link rel="stylesheet" href="/assets/birthday-sold-out.css">
   <script src="/assets/reserve-highlight.js"></script>
 <!-- Meta Pixel Code --><script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js'); fbq('init', '29927113976873719'); fbq('track', 'PageView');</script><noscript><img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=29927113976873719&ev=PageView&noscript=1"/></noscript><!-- End Meta Pixel Code -->
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600&display=swap" rel="stylesheet">
@@ -752,9 +753,9 @@
         <a class="sdd-banner__link" href="https://toast.app/r/domo-cafe-8340-la-palma-avenue/events/dine-with-domo?deeplink=true" target="_blank" rel="noopener">Get tickets</a>
       </div>
     </div>
-    <div class="bday-banner" data-bday-promo role="region" aria-label="Domo's Birthday Party">
+    <div class="bday-banner" data-bday-promo role="region" aria-label="Domo's Birthday Party, sold out">
       <div class="container bday-banner__inner">
-        <img class="bday-banner__art" src="/assets/events/domos-birthday-party.webp" alt="Domo's Birthday Party flyer">
+        <div class="bday-soldout-art bday-banner__artwrap"><img class="bday-banner__art" src="/assets/events/domos-birthday-party.webp" alt="Domo's Birthday Party flyer"><span class="bday-soldout-stamp" aria-hidden="true">Sold Out</span><span class="bday-soldout-sr">Sold out</span></div>
         <div class="bday-banner__copy">
           <p class="bday-banner__kicker">Domo After Dark</p>
           <p class="bday-banner__title">Domo's Birthday Party</p>
@@ -762,7 +763,7 @@
           <p>Exclusive after-hours celebration at Domo Cafe. Ticketed guests only.</p>
           <p data-bday-early>Early bird pricing ends Wednesday, December 9.</p>
         </div>
-        <a class="bday-banner__link" data-bday-tickets href="https://toast.app/r/domo-cafe-8340-la-palma-avenue/events/domo-after-dark-domo-s-birthday-bash" target="_blank" rel="noopener">Get tickets</a>
+        <span class="bday-banner__link bday-soldout-cta">Sold Out<span class="bday-soldout-sr">: tickets for Domo's Birthday Party are sold out</span></span>
       </div>
     </div>
     <div id="season-slot"></div>
