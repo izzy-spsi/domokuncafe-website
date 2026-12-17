@@ -4,7 +4,7 @@
   'use strict';
 
   var TOKEN_KEY = 'domoShopAdminToken';
-  var state = { orders: [], filter: 'open', selected: {}, hiddenConsent: null };
+  var state = { orders: [], filter: 'open', selected: {}, hiddenConsent: null, actor: null };
   /* Avery 5163. Same inches as shop-server/mailing-label.js AVERY_5163. */
   var SHEET = {
     width: 8.5,
@@ -58,29 +58,89 @@
   function label(status) { return { paid: 'Paid', packed: 'Packed', shipped: 'Shipped', picked_up: 'Picked up' }[status] || status; }
 
   // ---- sign-in ----
+  function applyRole() {
+    var staff = state.actor && state.actor.role === 'staff';
+    document.querySelectorAll('[data-admin-only]').forEach(function (node) { node.hidden = staff; });
+    var who = $('[data-who]');
+    if (who) {
+      who.hidden = !state.actor;
+      who.textContent = state.actor ? ((state.actor.name || state.actor.email || state.actor.username || state.actor.id) + ' · ' + state.actor.role) : '';
+    }
+  }
+
   function signOut() {
+    var current = token();
     sessionStorage.removeItem(TOKEN_KEY);
+    state.actor = null;
     $('[data-app]').hidden = true;
     $('[data-login]').hidden = false;
     $('[data-logout]').hidden = true;
+    applyRole();
+    if (!current) return;
+    fetch(apiBase() + '/api/admin/logout', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + current },
+    }).catch(function () {});
   }
 
   function signedIn() {
-    $('[data-login]').hidden = true;
-    $('[data-app]').hidden = false;
-    $('[data-logout]').hidden = false;
-    loadOrders();
+    return api('/api/admin/session').then(function (json) {
+      state.actor = json.user;
+      $('[data-login]').hidden = true;
+      $('[data-app]').hidden = false;
+      $('[data-logout]').hidden = false;
+      applyRole();
+      loadOrders();
+    });
   }
 
-  $('[data-login-form]').addEventListener('submit', function (event) {
-    event.preventDefault();
-    var value = event.target.token.value.trim();
-    sessionStorage.setItem(TOKEN_KEY, value);
+  function startSession(tokenValue) {
+    sessionStorage.setItem(TOKEN_KEY, tokenValue);
     $('[data-login-error]').textContent = '';
-    api('/api/admin/inventory').then(signedIn).catch(function (error) {
+    return signedIn().catch(function (error) {
       sessionStorage.removeItem(TOKEN_KEY);
+      state.actor = null;
       $('[data-login-error]').textContent = error.message;
     });
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('[data-login-mode]'), function (button) {
+    button.addEventListener('click', function () {
+      var mode = button.getAttribute('data-login-mode');
+      document.querySelectorAll('[data-login-mode]').forEach(function (b) { b.classList.toggle('on', b === button); });
+      $('[data-staff-login]').hidden = mode !== 'staff';
+      $('[data-admin-login]').hidden = mode !== 'admin';
+    });
+  });
+
+  function loginWith(body) {
+    return fetch(apiBase() + '/api/admin/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (json) {
+        if (!res.ok) throw new Error(json.error || 'Could not sign in.');
+        return startSession(json.token);
+      });
+    });
+  }
+
+  $('[data-staff-login]').addEventListener('submit', function (event) {
+    event.preventDefault();
+    loginWith({ role: 'staff', username: event.target.username.value, pin: event.target.pin.value }).catch(function (error) {
+      $('[data-login-error]').textContent = error.message;
+    });
+  });
+  $('[data-admin-login]').addEventListener('submit', function (event) {
+    event.preventDefault();
+    loginWith({ role: 'admin', email: event.target.email.value, password: event.target.password.value }).catch(function (error) {
+      $('[data-login-error]').textContent = error.message;
+    });
+  });
+  $('[data-login-form]').addEventListener('submit', function (event) {
+    event.preventDefault();
+    startSession(event.target.token.value.trim());
   });
   $('[data-logout]').addEventListener('click', signOut);
 
@@ -95,6 +155,7 @@
       document.querySelectorAll('[data-tab]').forEach(function (b) { b.classList.toggle('on', b === button); });
       document.querySelectorAll('[data-panel]').forEach(function (p) { p.hidden = p.getAttribute('data-panel') !== button.getAttribute('data-tab'); });
       if (button.getAttribute('data-tab') === 'stock') loadStock();
+      if (button.getAttribute('data-tab') === 'users') loadUsers();
     });
   });
 
@@ -168,7 +229,8 @@
       } }));
     }
     var back = { packed: 'paid', shipped: 'packed', picked_up: 'packed' }[s];
-    if (back) box.appendChild(el('button', { type: 'button', class: 'ghost', text: 'Back', onclick: function () {
+    var staff = state.actor && state.actor.role === 'staff';
+    if (back && !(staff && back === 'paid')) box.appendChild(el('button', { type: 'button', class: 'ghost', text: 'Back', onclick: function () {
       if (confirm('Move this order back to ' + label(back) + '?')) setStatus(order, back);
     } }));
     return box;
@@ -280,6 +342,14 @@
     return box;
   }
 
+  function actorLine(order) {
+    var history = order.history || [];
+    var last = null;
+    history.forEach(function (row) { if (row && row.by && row.status !== 'paid') last = row; });
+    if (!last) return null;
+    return el('div', { class: 'small', text: 'by ' + last.by });
+  }
+
   function renderOrders() {
     var body = $('[data-orders]');
     body.textContent = '';
@@ -296,7 +366,7 @@
         el('td', { text: items }),
         el('td', { text: order.fulfillmentType === 'pickup' ? 'Cafe pickup' : 'Ship' }),
         el('td', {}, [el('div', { text: money(order.gross) }), el('div', { class: 'small', text: 'tax ' + money(order.tax) }), order.refunded ? el('div', { class: 'small', text: 'REFUNDED ' + money(order.refunded) }) : null, order.livemode ? null : el('div', { class: 'small', text: 'test mode' })]),
-        el('td', {}, [el('span', { class: 'pill ' + order.fulfillmentStatus, text: label(order.fulfillmentStatus) }), tracking]),
+        el('td', {}, [el('span', { class: 'pill ' + order.fulfillmentStatus, text: label(order.fulfillmentStatus) }), tracking, actorLine(order)]),
         el('td', {}, [actionsFor(order)]),
       ]));
     });
@@ -559,6 +629,80 @@
       var a = el('a', { href: URL.createObjectURL(blob), download: 'domo-merch-orders-' + new Date().toISOString().slice(0, 10) + '.json' });
       document.body.appendChild(a); a.click(); a.remove();
     }).catch(function (error) { alert(error.message); });
+  });
+
+  function loadUsers() {
+    api('/api/admin/users').then(function (json) {
+      var body = $('[data-users]');
+      body.textContent = '';
+      (json.users || []).forEach(function (user) {
+        var actions = el('div', { class: 'actions' });
+        if (user.role === 'staff') {
+          var pin = el('input', { type: 'password', inputmode: 'numeric', placeholder: 'New passcode', 'aria-label': 'New passcode for ' + (user.username || user.name) });
+          actions.appendChild(pin);
+          actions.appendChild(el('button', { type: 'button', class: 'ghost', text: 'Reset passcode', onclick: function () {
+            api('/api/admin/users/' + encodeURIComponent(user.id) + '/pin', { method: 'POST', body: { pin: pin.value } })
+              .then(loadUsers).catch(function (error) { alert(error.message); });
+          } }));
+        }
+        if (!user.disabled) {
+          actions.appendChild(el('button', { type: 'button', class: 'ghost', text: 'Disable', onclick: function () {
+            api('/api/admin/users/' + encodeURIComponent(user.id) + '/disable', { method: 'POST', body: {} })
+              .then(loadUsers).catch(function (error) { alert(error.message); });
+          } }));
+        } else {
+          actions.appendChild(el('button', { type: 'button', class: 'ghost', text: 'Enable', onclick: function () {
+            api('/api/admin/users/' + encodeURIComponent(user.id) + '/enable', { method: 'POST', body: {} })
+              .then(loadUsers).catch(function (error) { alert(error.message); });
+          } }));
+        }
+        if (user.id !== (state.actor && state.actor.id)) {
+          actions.appendChild(el('button', { type: 'button', class: 'ghost', text: 'Remove', onclick: function () {
+            if (!confirm('Remove ' + (user.name || user.email || user.username) + '?')) return;
+            api('/api/admin/users/' + encodeURIComponent(user.id) + '/remove', { method: 'POST', body: {} })
+              .then(loadUsers).catch(function (error) { alert(error.message); });
+          } }));
+        }
+        body.appendChild(el('tr', {}, [
+          el('td', { text: user.name || '—' }),
+          el('td', { text: user.role === 'admin' ? user.email : user.username }),
+          el('td', { text: user.role + (user.disabled ? ' (disabled)' : '') }),
+          el('td', {}, [actions]),
+        ]));
+      });
+    }).catch(function (error) { alert(error.message); });
+  }
+
+  $('[data-staff-form]').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var form = event.target;
+    api('/api/admin/users', { method: 'POST', body: {
+      role: 'staff', name: form.name.value, username: form.username.value, pin: form.pin.value,
+    } }).then(function () {
+      form.reset();
+      $('[data-staff-error]').textContent = '';
+      loadUsers();
+    }).catch(function (error) { $('[data-staff-error]').textContent = error.message; });
+  });
+  $('[data-admin-form]').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var form = event.target;
+    api('/api/admin/users', { method: 'POST', body: {
+      role: 'admin', name: form.name.value, email: form.email.value, password: form.password.value,
+    } }).then(function () {
+      form.reset();
+      $('[data-admin-error]').textContent = '';
+      loadUsers();
+    }).catch(function (error) { $('[data-admin-error]').textContent = error.message; });
+  });
+  $('[data-password-form]').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var form = event.target;
+    api('/api/admin/users/me/password', { method: 'POST', body: {
+      currentPassword: form.currentPassword.value, newPassword: form.newPassword.value,
+    } }).then(function () { signOut(); }).catch(function (error) {
+      $('[data-password-error]').textContent = error.message;
+    });
   });
 
   if (token()) signedIn(); else signOut();

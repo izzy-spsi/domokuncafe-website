@@ -16,9 +16,13 @@
  * code is listed with missingDetails ['customer'], detailsLoaded false, and its
  * mailing-label GET answers 409 so an incomplete address cannot print.
  *
- * Auth: `Authorization: Bearer <ADMIN_TOKEN>`. ADMIN_TOKEN must be at least 24
- * characters. Without it every admin route answers 503, so a missing env var
- * fails closed.
+ * Auth: a session from POST /login (bearer or HttpOnly cookie), or the
+ * break-glass `Authorization: Bearer <ADMIN_TOKEN>`. ADMIN_TOKEN must be at
+ * least 24 characters. Without it every admin route answers 503.
+ *
+ * Staff sessions can list orders, open one order, refresh its stored Stripe
+ * details, print a mailing label, and move fulfillment forward (packed,
+ * shipped, picked up). Everything else is 403.
  */
 
 const crypto = require('crypto');
@@ -112,21 +116,132 @@ function adminView(reservation, exportRow, stripeConfigured) {
   });
 }
 
-function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, exportRow }) {
+function readCookie(req, name) {
+  const raw = String(req.headers.cookie || '');
+  for (const part of raw.split(';')) {
+    const eq = part.indexOf('=');
+    if (eq < 1) continue;
+    if (part.slice(0, eq).trim() === name) return decodeURIComponent(part.slice(eq + 1).trim());
+  }
+  return '';
+}
+
+function presentedToken(req) {
+  const header = String(req.headers.authorization || '');
+  if (header.startsWith('Bearer ')) return header.slice(7).trim();
+  return readCookie(req, 'domo_admin_session');
+}
+
+function clientIp(req) {
+  return String(req.ip || (req.socket && req.socket.remoteAddress) || 'unknown').slice(0, 80);
+}
+
+function actorLabel(actor) {
+  if (!actor) return 'admin';
+  if (actor.breakGlass) return 'break-glass (admin)';
+  return actor.id + ' (' + actor.role + ')';
+}
+
+function sessionCookie(token, expiresAt, req) {
+  const maxAge = Math.max(0, Math.floor((expiresAt - Date.now()) / 1000));
+  const parts = [
+    'domo_admin_session=' + encodeURIComponent(token),
+    'HttpOnly',
+    'SameSite=Strict',
+    'Path=/api/admin',
+    'Max-Age=' + maxAge,
+  ];
+  const forwarded = String(req.headers['x-forwarded-proto'] || '');
+  if (req.secure || forwarded === 'https') parts.push('Secure');
+  return parts.join('; ');
+}
+
+function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, exportRow, users }) {
   const router = express.Router();
 
   router.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
     res.set('X-Robots-Tag', 'noindex');
+    next();
+  });
+
+  function configured(res) {
     if (!adminToken || adminToken.length < 24) {
-      return res.status(503).json({ error: 'Admin is not configured. Set ADMIN_TOKEN (24+ characters) on the shop server.' });
+      res.status(503).json({ error: 'Admin is not configured. Set ADMIN_TOKEN (24+ characters) on the shop server.' });
+      return false;
     }
+    return true;
+  }
+
+  function breakGlass(req) {
     const header = String(req.headers.authorization || '');
     const given = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
-    if (!given || !tokenMatches(given, adminToken)) {
-      return res.status(401).json({ error: 'Wrong or missing admin token.' });
+    return Boolean(given) && tokenMatches(given, adminToken);
+  }
+
+  router.post('/login', async (req, res, next) => {
+    try {
+      if (!configured(res)) return;
+      const body = req.body || {};
+      const role = body.role === 'staff' ? 'staff' : 'admin';
+      const result = await users.login({
+        role,
+        email: body.email,
+        username: body.username,
+        secret: role === 'staff' ? body.pin : body.password,
+        ip: clientIp(req),
+      });
+      res.set('Set-Cookie', sessionCookie(result.token, result.expiresAt, req));
+      res.json({ token: result.token, expiresAt: result.expiresAt, user: result.user });
+    } catch (error) {
+      next(error);
     }
-    next();
+  });
+
+  router.post('/users/bootstrap', async (req, res, next) => {
+    try {
+      if (!configured(res)) return;
+      if (!breakGlass(req)) return res.status(401).json({ error: 'Bootstrap requires the server admin token.' });
+      const body = req.body || {};
+      const result = await users.bootstrapAdmin({ email: body.email, password: body.password, name: body.name });
+      res.status(result.reset ? 200 : 201).json({ user: result.user, reset: result.reset });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.use((req, res, next) => {
+    if (!configured(res)) return;
+    const token = presentedToken(req);
+    if (token && breakGlass(req)) {
+      req.actor = { id: 'break-glass', role: 'admin', name: 'Break-glass token', breakGlass: true };
+      return next();
+    }
+    const found = token && users ? users.sessionForToken(token) : null;
+    if (!found) return res.status(401).json({ error: 'Wrong or missing admin token.' });
+    req.actor = found.user;
+    return next();
+  });
+
+  function requireAdmin(req, res, next) {
+    if (!req.actor || req.actor.role !== 'admin') {
+      return res.status(403).json({ error: 'Staff can only fulfill orders.' });
+    }
+    return next();
+  }
+
+  router.post('/logout', async (req, res, next) => {
+    try {
+      await users.logout(presentedToken(req));
+      res.set('Set-Cookie', 'domo_admin_session=; HttpOnly; SameSite=Strict; Path=/api/admin; Max-Age=0');
+      res.json({ ok: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get('/session', (req, res) => {
+    res.json({ user: req.actor });
   });
 
   router.get('/orders', (req, res) => {
@@ -192,19 +307,44 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
       const body = req.body || {};
       const allowed = ['paid', 'packed', 'shipped', 'picked_up'];
       if (!allowed.includes(body.status)) return res.status(400).json({ error: 'Unknown status.' });
+      if (req.actor.role === 'staff' && body.status === 'paid') {
+        return res.status(403).json({ error: 'Staff can only fulfill orders.' });
+      }
       const reservation = await inventory.setFulfillmentStatus(req.params.id, {
         status: body.status,
         trackingNumber: body.trackingNumber,
         carrier: body.carrier,
         note: body.note,
+        by: actorLabel(req.actor),
       });
+      if (users) {
+        await users.audit({
+          userId: req.actor.id,
+          role: req.actor.role,
+          action: 'order.status',
+          target: req.params.id,
+          detail: body.status,
+        });
+      }
       res.json(adminView(reservation, exportRow, Boolean(stripe)));
     } catch (error) {
       next(error);
     }
   });
 
-  router.get('/inventory', (req, res) => {
+  router.post('/orders/:id/cancel', requireAdmin, (req, res) => {
+    res.status(404).json({ error: 'Orders cannot be canceled from the shop admin.' });
+  });
+
+  router.post('/orders/:id/refund', requireAdmin, (req, res) => {
+    res.status(404).json({ error: 'Refunds are not issued from the shop admin.' });
+  });
+
+  router.post('/orders/:id/edit', requireAdmin, (req, res) => {
+    res.status(400).json({ error: 'Order details cannot be edited here.' });
+  });
+
+  router.get('/inventory', requireAdmin, (req, res) => {
     const stock = inventory.publicStock().variants;
     const held = inventory.heldCounts();
     const shared = Boolean(inventory.sharedStock);
@@ -236,12 +376,21 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
     res.json(payload);
   });
 
-  router.post('/inventory', async (req, res, next) => {
+  router.post('/inventory', requireAdmin, async (req, res, next) => {
     try {
       const body = req.body || {};
       const reason = String(body.reason || '').trim();
       if (reason.length < 3) return res.status(400).json({ error: 'Say why the count changed (e.g. "physical count").' });
-      const result = await inventory.setStock(body.variantId, body.location, body.count, reason);
+      const result = await inventory.setStock(body.variantId, body.location, body.count, reason, actorLabel(req.actor));
+      if (users) {
+        await users.audit({
+          userId: req.actor.id,
+          role: req.actor.role,
+          action: 'inventory.set',
+          target: body.variantId + ':' + body.location,
+          detail: String(body.count),
+        });
+      }
       res.json(result);
     } catch (error) {
       next(error);
@@ -252,7 +401,7 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
    * Dashboard export. Cents, USD. `since` (ISO date) filters by paid date.
    * Reads only what is already stored. It does not call Stripe.
    */
-  router.get('/export/orders', (req, res, next) => {
+  router.get('/export/orders', requireAdmin, (req, res, next) => {
     try {
       const since = req.query.since ? Date.parse(String(req.query.since)) : null;
       if (req.query.since && Number.isNaN(since)) return res.status(400).json({ error: 'since must be an ISO date.' });
@@ -269,6 +418,81 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
         royaltyRates,
         orders: pick().map((reservation) => exportRow(reservation)),
       });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get('/users', requireAdmin, (req, res) => {
+    res.json({ users: users.listUsers(), audit: users.listAudit().slice(0, 50) });
+  });
+
+  router.post('/users', requireAdmin, async (req, res, next) => {
+    try {
+      const body = req.body || {};
+      const user = await users.addUser({
+        role: body.role,
+        email: body.email,
+        username: body.username,
+        name: body.name,
+        secret: body.role === 'staff' ? body.pin : body.password,
+        actor: req.actor,
+      });
+      res.status(201).json({ user });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post('/users/me/password', requireAdmin, async (req, res, next) => {
+    try {
+      if (req.actor.breakGlass) return res.status(400).json({ error: 'Sign in with your email to change that password.' });
+      const body = req.body || {};
+      const user = await users.changePassword({
+        userId: req.actor.id,
+        currentPassword: body.currentPassword,
+        nextPassword: body.newPassword,
+      });
+      res.json({ user });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post('/users/:id/pin', requireAdmin, async (req, res, next) => {
+    try {
+      const user = await users.resetPin({ userId: req.params.id, pin: (req.body || {}).pin, actor: req.actor });
+      res.json({ user });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post('/users/:id/disable', requireAdmin, async (req, res, next) => {
+    try {
+      const user = await users.setDisabled({ userId: req.params.id, disabled: true, actor: req.actor });
+      res.json({ user });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post('/users/:id/enable', requireAdmin, async (req, res, next) => {
+    try {
+      const user = await users.setDisabled({ userId: req.params.id, disabled: false, actor: req.actor });
+      res.json({ user });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post('/users/:id/remove', requireAdmin, async (req, res, next) => {
+    try {
+      if (req.params.id === 'me' || req.params.id === req.actor.id) {
+        return res.status(400).json({ error: 'You cannot remove the account you are using.' });
+      }
+      const result = await users.removeUser({ userId: req.params.id, actor: req.actor });
+      res.json(result);
     } catch (error) {
       next(error);
     }

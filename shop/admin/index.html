@@ -15,24 +15,43 @@
     <header class="bar">
       <strong>Domo Cafe merch · staff</strong>
       <span class="mode" data-mode></span>
+      <span class="small" data-who hidden></span>
       <button type="button" class="link" data-logout hidden>Sign out</button>
     </header>
 
     <section data-login class="card">
-      <h1>Staff sign-in</h1>
-      <p>Paste the shop admin token. It stays in this browser tab only.</p>
-      <form data-login-form>
-        <input type="password" name="token" autocomplete="off" placeholder="Admin token" required minlength="24">
+      <h1>Sign in</h1>
+      <p>Staff use a username and passcode. Admins use a Domo Cafe email and password.</p>
+      <div class="tabs">
+        <button type="button" data-login-mode="staff" class="on">Staff</button>
+        <button type="button" data-login-mode="admin">Admin</button>
+      </div>
+      <form data-staff-login>
+        <input name="username" autocomplete="username" placeholder="Username (jsmith)" required>
+        <input name="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="Passcode" required minlength="4" maxlength="6">
+        <button type="submit">Open orders</button>
+      </form>
+      <form data-admin-login hidden>
+        <input name="email" type="email" autocomplete="username" placeholder="you@domokuncafe.com" required>
+        <input name="password" type="password" autocomplete="current-password" placeholder="Password" required minlength="12">
         <button type="submit">Open orders</button>
       </form>
       <p class="error" data-login-error></p>
+      <details>
+        <summary>Emergency admin token</summary>
+        <form data-login-form>
+          <input type="password" name="token" autocomplete="off" placeholder="Admin token" required minlength="24">
+          <button type="submit">Open orders</button>
+        </form>
+      </details>
     </section>
 
     <main data-app hidden>
       <nav class="tabs">
         <button type="button" data-tab="orders" class="on">Orders</button>
-        <button type="button" data-tab="stock">Stock</button>
-        <button type="button" data-tab="export">Export</button>
+        <button type="button" data-tab="stock" data-admin-only>Stock</button>
+        <button type="button" data-tab="export" data-admin-only>Export</button>
+        <button type="button" data-tab="users" data-admin-only>Users</button>
       </nav>
 
       <section data-panel="orders">
@@ -84,6 +103,36 @@
         </form>
         <h2>Recent count changes</h2>
         <ul data-adjustments class="log"></ul>
+      </section>
+
+      <section data-panel="users" hidden>
+        <form data-staff-form class="card">
+          <h2>Add staff</h2>
+          <input name="name" required placeholder="Name">
+          <input name="username" required placeholder="Username (jsmith)" pattern="[A-Za-z][A-Za-z0-9]{1,31}">
+          <input name="pin" required inputmode="numeric" minlength="4" maxlength="6" placeholder="4–6 digit passcode">
+          <button type="submit">Add staff</button>
+          <p class="error" data-staff-error></p>
+        </form>
+        <form data-admin-form class="card">
+          <h2>Add an admin</h2>
+          <input name="name" placeholder="Name">
+          <input name="email" type="email" required placeholder="you@domokuncafe.com">
+          <input name="password" type="password" required minlength="12" placeholder="Password, 12+ characters">
+          <button type="submit">Add admin</button>
+          <p class="error" data-admin-error></p>
+        </form>
+        <form data-password-form class="card">
+          <h2>Change your password</h2>
+          <input name="currentPassword" type="password" required placeholder="Current password">
+          <input name="newPassword" type="password" required minlength="12" placeholder="New password, 12+ characters">
+          <button type="submit">Update password</button>
+          <p class="error" data-password-error></p>
+        </form>
+        <table>
+          <thead><tr><th>Who</th><th>Sign-in</th><th>Role</th><th></th></tr></thead>
+          <tbody data-users></tbody>
+        </table>
       </section>
 
       <section data-panel="export" hidden>

@@ -450,7 +450,7 @@ class Inventory {
   }
 
   /** Set a stock count after a physical count. Logged with the reason. */
-  setStock(variantId, location, count, reason) {
+  setStock(variantId, location, count, reason, by) {
     return this.lock(() => {
       if (!VARIANTS[variantId] || !this.pools().includes(location)) {
         const error = new Error('Unknown variant or location.');
@@ -469,6 +469,7 @@ class Inventory {
       const at = Date.now();
       data.adjustments = (data.adjustments || []).concat([{
         at, variantId, location, before, after: count, reason: String(reason || '').slice(0, 200),
+        ...(by ? { by: String(by).slice(0, 120) } : {}),
       }]).slice(-500);
       if (this.requireConfirmed) {
         data.confirmed = data.confirmed || {};

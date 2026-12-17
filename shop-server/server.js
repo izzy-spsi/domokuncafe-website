@@ -18,6 +18,7 @@ const { NotifyList } = require('./notify');
 const { buildOrderMessages, reservationWithSession, sendViaResend } = require('./order-email');
 const { snapshotFromSession, financialsFromPaymentIntent, exportRow } = require('./orders');
 const { createAdminRouter } = require('./admin');
+const { Users } = require('./users');
 const {
   PRICE_CENTS,
   VARIANTS,
@@ -160,6 +161,12 @@ function createApp(options = {}) {
 
   const cartChains = new Map();
   const app = express();
+  app.set('trust proxy', 1);
+  const users = options.users || new Users(
+    options.usersPath
+    || process.env.USERS_PATH
+    || path.join(path.dirname(inventory.filePath || path.join(__dirname, 'data', 'inventory.json')), 'users.json'),
+  );
 
   function withCartToken(token, fn) {
     const prev = cartChains.get(token) || Promise.resolve();
@@ -280,6 +287,7 @@ function createApp(options = {}) {
     stripe,
     refreshOrder,
     exportRow,
+    users,
   }));
 
   app.post('/api/notify', async (req, res, next) => {
