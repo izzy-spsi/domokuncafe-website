@@ -60,3 +60,16 @@
 @media (max-width: 600px) {
   .shop-new-callout__inner { flex-direction: column; padding: .8rem 0 .9rem; }
 }
+
+/* Order Now nav button: keep the label white. ".site-nav a" (0,1,1) outranks ".button--nav" (0,1,0),
+   which left the label dark brown (#4A250D) on the red button. */
+.site-header .site-nav a.button.button--nav,
+.site-header .site-nav a.button.button--nav:link,
+.site-header .site-nav a.button.button--nav:visited,
+.site-header .site-nav a.button.button--nav:hover,
+.site-header .site-nav a.button.button--nav:focus,
+.site-header .site-nav a.button.button--nav:focus-visible,
+.site-header .site-nav a.button.button--nav:active {
+  color: #fff;
+  -webkit-text-fill-color: #fff;
+}
