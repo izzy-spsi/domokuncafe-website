@@ -1,0 +1,62 @@
+/* Shop launch highlight: "New" pill on the Shop nav link and the home merch callout. */
+.site-nav a.nav-shop { white-space: nowrap; }
+.shop-new {
+  background: var(--red, #CC2222);
+  border-radius: 999px;
+  color: #fff;
+  display: inline-block;
+  font-size: .64rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  line-height: 1.2;
+  margin-left: .35rem;
+  padding: .16rem .42rem;
+  text-transform: uppercase;
+  vertical-align: .1em;
+}
+.site-nav a.nav-shop:hover .shop-new,
+.site-nav a.nav-shop:focus-visible .shop-new { background: var(--red-dark, #971919); }
+
+/* Tablet compact nav (851-959px) keeps priority links visible; keep Shop visible too. */
+@media (min-width: 851px) and (max-width: 959px) {
+  .site-header .site-nav > a.nav-shop:not(.nav-priority):not(.button) { display: inline-block; }
+  .site-header .site-nav.is-open > a.nav-shop:not(.nav-priority):not(.button) { align-self: flex-start; display: block; }
+}
+
+.shop-new-callout {
+  background: #FFF7F4;
+  border-bottom: 3px solid var(--red, #CC2222);
+  color: var(--ink, #2B1A12);
+}
+.shop-new-callout__inner {
+  align-items: center;
+  display: flex;
+  gap: .6rem 1.2rem;
+  justify-content: center;
+  padding: .7rem 0;
+}
+.shop-new-callout p { font-size: .98rem; line-height: 1.45; margin: 0; text-align: center; }
+.shop-new-callout strong { font-weight: 700; }
+.shop-new-callout__link {
+  align-items: center;
+  background: var(--red, #CC2222);
+  border-radius: 999px;
+  color: #fff;
+  display: inline-flex;
+  flex-shrink: 0;
+  font-size: .78rem;
+  font-weight: 700;
+  justify-content: center;
+  letter-spacing: .04em;
+  min-height: 2.75rem;
+  padding: .5rem 1.05rem;
+  text-decoration: none;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.shop-new-callout__link:hover,
+.shop-new-callout__link:focus-visible { background: var(--red-dark, #971919); color: #fff; outline: 2px solid var(--brown-dark, #4A250D); outline-offset: 2px; }
+
+@media (max-width: 600px) {
+  .shop-new-callout__inner { flex-direction: column; padding: .8rem 0 .9rem; }
+}
