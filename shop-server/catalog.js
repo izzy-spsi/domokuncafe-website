@@ -8,6 +8,7 @@ const SHIP_FLAT_CENTS = 495;
 const SHIP_FREE_MIN_QTY = 2;
 const SHIP_MAX_QTY = 5;
 const LINE_MAX_QTY = 50;
+const LOW_STOCK_THRESHOLD = 20;
 const SHIP_LIMIT_MESSAGE = 'Shipped orders are limited to 5 sets. For more, choose cafe pickup or email us.';
 const CAFE_INITIAL = 50;
 const HOME_INITIAL = 50;
@@ -30,6 +31,21 @@ const VARIANTS = {
     description: '3 chef-hat Domo keycaps and 1 Domo Cafe logo keycap. Clear bag with a red and white Domo Cafe Keycap Keychains header card.',
   },
 };
+
+/**
+ * Guest badge for one variant's remaining available count (holds already removed).
+ * 21 and above: no low-stock badge. 1–20: Almost Sold Out. 0: Sold Out, controls off.
+ */
+function guestStockState(remaining) {
+  const count = Number.isInteger(remaining) ? remaining : 0;
+  if (count <= 0) {
+    return { badge: null, soldOut: true, label: 'Sold Out', controlsDisabled: true };
+  }
+  if (count <= LOW_STOCK_THRESHOLD) {
+    return { badge: 'Almost Sold Out', soldOut: false, label: 'Almost Sold Out', controlsDisabled: false };
+  }
+  return { badge: null, soldOut: false, label: null, controlsDisabled: false };
+}
 
 function shippingQuote(fulfillment, totalQty) {
   if (fulfillment === 'pickup') {
@@ -140,6 +156,8 @@ module.exports = {
   SHIP_FREE_MIN_QTY,
   SHIP_MAX_QTY,
   SHIP_LIMIT_MESSAGE,
+  LOW_STOCK_THRESHOLD,
+  guestStockState,
   CAFE_INITIAL,
   HOME_INITIAL,
   PICKUP_ADDRESS,

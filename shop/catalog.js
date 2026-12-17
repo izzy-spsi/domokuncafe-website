@@ -7,7 +7,7 @@ window.DOMO_CATALOG = {
   shipFlatCents: 495,
   shipFreeMinQty: 2,
   shipMaxQty: 5,
-  lowStockAt: 20,
+  lowStockThreshold: 20,
   product: {
     id: 'keycap-keychains',
     name: 'Domo Cafe Keycap Keychains',

@@ -4,7 +4,7 @@
     shipFlatCents: 495,
     shipFreeMinQty: 2,
     shipMaxQty: 5,
-    lowStockAt: 20,
+    lowStockThreshold: 20,
     product: { name: 'Domo Cafe Keycap Keychains' },
     variants: {},
   };
@@ -166,6 +166,43 @@
     return stockState.variants[id];
   }
 
+  function lowStockThreshold() {
+    return catalog.lowStockThreshold || 20;
+  }
+
+  // Matches shop-server guestStockState. total is the remaining available count:
+  // shared stock is one pool, and holds are already subtracted by GET /api/stock.
+  function stockFlags(row) {
+    if (!row || typeof row.total !== 'number') return { known: false, almost: false, soldOut: false };
+    if (row.total <= 0) return { known: true, almost: false, soldOut: true };
+    if (row.total <= lowStockThreshold()) return { known: true, almost: true, soldOut: false };
+    return { known: true, almost: false, soldOut: false };
+  }
+
+  function applyStock(scope, row) {
+    var flags = stockFlags(row);
+    var low = scope.querySelector('[data-badge-low]');
+    var sold = scope.querySelector('[data-badge-sold]');
+    var overlay = scope.querySelector('[data-sold-overlay]');
+    if (low) {
+      low.hidden = !flags.almost;
+      if (flags.almost) low.textContent = 'Almost Sold Out';
+    }
+    if (sold) {
+      sold.hidden = !flags.soldOut;
+      if (flags.soldOut) sold.textContent = 'Sold Out';
+    }
+    if (overlay) overlay.hidden = !flags.soldOut;
+    if (scope.classList) scope.classList.toggle('is-sold-out', flags.soldOut);
+    return flags;
+  }
+
+  function paintCatalog() {
+    document.querySelectorAll('.product-card[data-variant]').forEach(function (card) {
+      applyStock(card, stockFor(card.getAttribute('data-variant')));
+    });
+  }
+
   function selectedVariant() {
     var input = document.querySelector('input[name="variant"]:checked');
     if (input) return input.value;
@@ -175,29 +212,25 @@
   function paintProduct() {
     var id = selectedVariant();
     var row = stockFor(id);
-    var low = document.querySelector('[data-badge-low]');
-    var sold = document.querySelector('[data-badge-sold]');
+    var flags = applyStock(document, row);
     var add = document.getElementById('add-to-cart');
     var qty = document.getElementById('qty');
+    var qtyDec = document.getElementById('qty-dec');
+    var qtyInc = document.getElementById('qty-inc');
     var notify = document.getElementById('notify');
-    var total = row ? row.total : null;
-    if (low) {
-      if (row && total > 0 && total <= catalog.lowStockAt) {
-        low.hidden = false;
-        low.textContent = 'Only ' + total + ' left';
-      } else {
-        low.hidden = true;
+    var soldOut = flags.soldOut;
+    if (notify) notify.hidden = !soldOut;
+    if (add) add.disabled = !row || soldOut;
+    if (qtyDec) qtyDec.disabled = soldOut;
+    if (qtyInc) qtyInc.disabled = soldOut;
+    if (qty) {
+      qty.disabled = soldOut;
+      if (row && !soldOut) {
+        var room = addRoom(id);
+        var cap = room > 0 ? room : 1;
+        qty.max = String(Math.min(50, cap));
+        if (room > 0 && Number(qty.value) > room) qty.value = String(room);
       }
-    }
-    if (sold) sold.hidden = !(row && total === 0);
-    if (notify) notify.hidden = !(row && total === 0);
-    if (add) add.disabled = !row || total === 0;
-    if (qty && row) {
-      var room = addRoom(id);
-      var cap = room > 0 ? room : 1;
-      qty.max = String(Math.min(50, cap));
-      if (room > 0 && Number(qty.value) > room) qty.value = String(room);
-      qty.disabled = row.total === 0;
     }
   }
 
@@ -558,7 +591,9 @@
     bindNav();
     paintCount();
     var page = document.body.getAttribute('data-shop-page');
-    if (page === 'product') {
+    if (page === 'catalog') {
+      fetchStock().then(paintCatalog).catch(function () {});
+    } else if (page === 'product') {
       bindProduct();
       fetchStock().then(paintProduct).catch(function () {
         var status = document.getElementById('add-status');
