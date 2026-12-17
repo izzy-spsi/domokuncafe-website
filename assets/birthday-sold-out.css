@@ -1,0 +1,73 @@
+/* Domo's Birthday Party: Sold Out overlay on the flyer and a non-link Sold Out button. */
+.bday-soldout-art {
+  display: inline-block;
+  flex: 0 0 auto;
+  line-height: 0;
+  max-width: 100%;
+  position: relative;
+}
+.bday-soldout-art > img { display: block; }
+.bday-soldout-art::after {
+  background: rgba(43, 26, 18, .42);
+  border-radius: inherit;
+  content: "";
+  inset: 0;
+  position: absolute;
+}
+.bday-banner__artwrap { border-radius: .7rem; }
+.bday-banner__artwrap::after { border-radius: .7rem; }
+.ev-card__artwrap { border-radius: .8rem; margin: 0 0 .75rem; }
+.ev-card__artwrap::after { border-radius: .8rem; }
+.ev-card__artwrap > img.ev-card__art { margin: 0; }
+
+.bday-soldout-stamp {
+  background: var(--red, #CC2222);
+  border: 3px solid #fff;
+  border-radius: .45rem;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .35);
+  color: #fff;
+  font-family: "Outfit", var(--body, system-ui, sans-serif);
+  font-size: clamp(.8rem, 2.2vw, 1.05rem);
+  font-weight: 800;
+  left: 50%;
+  letter-spacing: .12em;
+  line-height: 1;
+  padding: .45rem .6rem;
+  position: absolute;
+  text-transform: uppercase;
+  top: 50%;
+  transform: translate(-50%, -50%) rotate(-12deg);
+  white-space: nowrap;
+  z-index: 1;
+}
+.bday-banner__artwrap .bday-soldout-stamp { font-size: .82rem; padding: .38rem .5rem; }
+
+.bday-soldout-cta {
+  cursor: default;
+  pointer-events: none;
+}
+.bday-banner__link.bday-soldout-cta,
+.bday-banner__link.bday-soldout-cta:hover {
+  background: #4A250D;
+  border: 2px solid #4A250D;
+  color: #fff;
+  display: inline-block;
+}
+.ev-btn.bday-soldout-cta,
+.ev-btn.bday-soldout-cta:hover {
+  background: #4A250D;
+  border-color: #4A250D;
+  color: #fff;
+}
+.bday-soldout-sr {
+  border: 0;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}

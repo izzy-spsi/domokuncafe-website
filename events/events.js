@@ -417,13 +417,13 @@
             return '<article class="ev-card' + (ev.image ? ' ev-card--art' : '') + '" id="' + esc(ev.id) + '">' +
               '<div class="ev-card__date' + (ev.repeat && !ev.repeat.until ? ' ev-card__date--ongoing' : '') + '" aria-hidden="true">' + badge + '</div>' +
               '<div class="ev-card__body">' +
-                (ev.image ? '<img class="ev-card__art" src="' + esc(ev.image) + '" alt="' + esc(ev.imageAlt || ev.title) + '">' : '') +
+                (ev.image ? (ev.soldOut ? '<div class="bday-soldout-art ev-card__artwrap"><img class="ev-card__art" src="' + esc(ev.image) + '" alt="' + esc(ev.imageAlt || ev.title) + '"><span class="bday-soldout-stamp" aria-hidden="true">Sold Out</span><span class="bday-soldout-sr">Sold out</span></div>' : '<img class="ev-card__art" src="' + esc(ev.image) + '" alt="' + esc(ev.imageAlt || ev.title) + '">') : '') +
                 (ev.series ? '<p class="ev-card__series">' + esc(ev.series) + '</p>' : '') +
                 '<h3>' + esc(ev.title) + '</h3>' +
                 '<p class="ev-card__when"><time datetime="' + esc(ev.date + (ev.startTime ? 'T' + ev.startTime : '')) + '">' + esc(whenLabel(ev)) + ' · ' + esc(formatTime(ev)) + '</time></p>' +
                 (ev.description ? '<p>' + esc(ev.description) + '</p>' : '') +
                 '<div class="ev-card__actions">' +
-                  (ev.link ? '<a class="ev-btn ev-btn--primary" href="' + esc(ev.link) + '"' + (/^https?:/.test(ev.link) ? ' target="_blank" rel="noopener"' : '') + '>' + esc(ev.linkLabel || 'Details') + '</a>' : '') +
+                  (ev.soldOut ? '<span class="ev-btn ev-btn--primary bday-soldout-cta">Sold Out<span class="bday-soldout-sr">: tickets for ' + esc(ev.title) + ' are sold out</span></span>' : (ev.link ? '<a class="ev-btn ev-btn--primary" href="' + esc(ev.link) + '"' + (/^https?:/.test(ev.link) ? ' target="_blank" rel="noopener"' : '') + '>' + esc(ev.linkLabel || 'Details') + '</a>' : '')) +
                   calendarButtons(ev) +
                 '</div>' +
               '</div>' +
