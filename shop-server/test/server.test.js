@@ -194,6 +194,85 @@ test('shipped orders are capped at 5 sets; pickup of 6 still checks out', async 
   }
 });
 
+test('checkout line-item images are absolute https URLs on the public shop', async () => {
+  const stores = tempPaths();
+  const created = [];
+  const stripe = {
+    checkout: {
+      sessions: {
+        async create(params) {
+          created.push(params);
+          return { id: 'cs_test_img', url: 'https://checkout.stripe.com/c/pay/cs_test_img' };
+        },
+        async retrieve() { return { id: 'cs_test_img', status: 'open', payment_status: 'unpaid', metadata: {} }; },
+        async expire() { return { status: 'expired' }; },
+      },
+    },
+  };
+  const origin = 'https://shop.domokuncafe.com';
+  const { app } = createApp({
+    inventory: stores.inventory,
+    notify: stores.notify,
+    stripe,
+    automaticTax: false,
+    publicSiteUrl: origin,
+    serveStatic: false,
+  });
+  const server = await listen(app);
+  try {
+    const both = await request(server, 'POST', '/api/checkout', {
+      fulfillment: 'ship',
+      cartToken: 'cart-images-1',
+      items: [{ variantId: 'pink-classic', qty: 1 }, { variantId: 'white-chef', qty: 1 }],
+    });
+    assert.equal(both.status, 200);
+    const images = created[0].line_items.map((line) => line.price_data.product_data.images[0]);
+    assert.deepEqual(images, [
+      origin + '/shop/img/keycap-keychain-pink-classic.jpg',
+      origin + '/shop/img/keycap-keychain-white-chef.jpg',
+    ]);
+    for (const url of images) {
+      assert.match(url, /^https:\/\/shop\.domokuncafe\.com\/shop\/img\/keycap-keychain-/);
+    }
+  } finally {
+    server.close();
+  }
+
+  const local = [];
+  const localStripe = {
+    checkout: {
+      sessions: {
+        async create(params) {
+          local.push(params);
+          return { id: 'cs_test_local', url: 'https://checkout.stripe.com/c/pay/cs_test_local' };
+        },
+        async retrieve() { return { id: 'cs_test_local', status: 'open', payment_status: 'unpaid', metadata: {} }; },
+        async expire() { return {}; },
+      },
+    },
+  };
+  const localApp = createApp({
+    inventory: stores.inventory,
+    notify: stores.notify,
+    stripe: localStripe,
+    automaticTax: false,
+    publicSiteUrl: 'http://127.0.0.1:3710',
+    serveStatic: false,
+  });
+  const localServer = await listen(localApp.app);
+  try {
+    const one = await request(localServer, 'POST', '/api/checkout', {
+      fulfillment: 'pickup',
+      cartToken: 'cart-images-local',
+      items: [{ variantId: 'pink-classic', qty: 1 }],
+    });
+    assert.equal(one.status, 200);
+    assert.equal(local[0].line_items[0].price_data.product_data.images, undefined);
+  } finally {
+    localServer.close();
+  }
+});
+
 test('checkout refuses to oversell and restores stock when Stripe fails', async () => {
   const stores = tempPaths();
   await stores.inventory.reserve({

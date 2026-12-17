@@ -20,14 +20,14 @@ const VARIANTS = {
     id: 'pink-classic',
     name: 'Pink classic',
     productName: 'Domo Cafe Keycap Keychains',
-    image: '/shop/img/keychain-pink.jpg',
+    image: '/shop/img/keycap-keychain-pink-classic.jpg',
     description: '4 classic Domo keycaps on a white strip, pink caps. Clear bag with a red and white Domo Cafe Keycap Keychains header card.',
   },
   'white-chef': {
     id: 'white-chef',
     name: 'White Chef',
     productName: 'Domo Cafe Keycap Keychains',
-    image: '/shop/img/keychain-white-chef.jpg',
+    image: '/shop/img/keycap-keychain-white-chef.jpg',
     description: '3 chef-hat Domo keycaps and 1 Domo Cafe logo keycap. Clear bag with a red and white Domo Cafe Keycap Keychains header card.',
   },
 };
@@ -45,6 +45,15 @@ function guestStockState(remaining) {
     return { badge: 'Almost Sold Out', soldOut: false, label: 'Almost Sold Out', controlsDisabled: false };
   }
   return { badge: null, soldOut: false, label: null, controlsDisabled: false };
+}
+
+/** Absolute https image for Stripe Checkout. Relative paths and non-https origins are omitted. */
+function checkoutImageUrl(publicSiteUrl, imagePath) {
+  const origin = String(publicSiteUrl || '').replace(/\/$/, '');
+  if (!origin.startsWith('https://')) return null;
+  const file = String(imagePath || '');
+  if (!file.startsWith('/')) return null;
+  return origin + file;
 }
 
 function shippingQuote(fulfillment, totalQty) {
@@ -162,6 +171,7 @@ module.exports = {
   HOME_INITIAL,
   PICKUP_ADDRESS,
   VARIANTS,
+  checkoutImageUrl,
   shippingQuote,
   normalizeItems,
   sameItems,

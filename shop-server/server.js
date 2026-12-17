@@ -23,6 +23,7 @@ const {
   PRICE_CENTS,
   VARIANTS,
   PICKUP_ADDRESS,
+  checkoutImageUrl,
   shippingQuote,
   normalizeItems,
   sameItems,
@@ -417,7 +418,6 @@ function createApp(options = {}) {
   }
 
   function sessionParams({ reservation, items, fulfillment, quote }) {
-    const imagesOk = publicSiteUrl.startsWith('https://');
     return {
       mode: 'payment',
       success_url: publicSiteUrl + '/shop/success/?session_id={CHECKOUT_SESSION_ID}',
@@ -455,7 +455,8 @@ function createApp(options = {}) {
           description: variant.description,
           tax_code: 'txcd_99999999',
         };
-        if (imagesOk) productData.images = [publicSiteUrl + variant.image];
+        const imageUrl = checkoutImageUrl(publicSiteUrl, variant.image);
+        if (imageUrl) productData.images = [imageUrl];
         return {
           quantity: item.qty,
           price_data: {

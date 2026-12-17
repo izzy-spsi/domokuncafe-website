@@ -109,6 +109,10 @@ test('ship order moves paid -> packed -> shipped and needs a tracking number', a
     assert.equal(list.json.orders.length, 1);
     const order = list.json.orders[0];
     assert.equal(order.fulfillmentStatus, 'paid');
+    assert.equal(order.items, undefined);
+    assert.equal(order.lines.length, 1);
+    assert.equal(order.lines[0].variantId, 'pink-classic');
+    assert.equal(order.lines[0].qty, 1);
     assert.equal(order.shippingAddress.line1, '1 Main St');
     assert.equal(order.customerName, 'Ann Buyer');
 
