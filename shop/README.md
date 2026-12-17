@@ -1,6 +1,6 @@
 # Domo Cafe merch shop
 
-Online-only guest checkout for merch. Food ordering stays on Toast, DoorDash, and Grubhub. The red **Order Now** button is food. The gold **Shop** link is merch.
+Online-only guest checkout for merch. Food ordering stays on Toast, DoorDash, and Grubhub. The red **Order Food** button is food. The gold **Shop** link is merch.
 
 Pages:
 

@@ -58,9 +58,17 @@
   function label(status) { return { paid: 'Paid', packed: 'Packed', shipped: 'Shipped', picked_up: 'Picked up' }[status] || status; }
 
   // ---- sign-in ----
+  function isStaff() { return state.actor && state.actor.role === 'staff'; }
+
   function applyRole() {
-    var staff = state.actor && state.actor.role === 'staff';
-    document.querySelectorAll('[data-admin-only]').forEach(function (node) { node.hidden = staff; });
+    var staff = isStaff();
+    document.querySelectorAll('[data-admin-only]').forEach(function (node) {
+      if (node.hasAttribute('data-panel')) {
+        if (staff) node.hidden = true;
+        return;
+      }
+      node.hidden = staff;
+    });
     var who = $('[data-who]');
     if (who) {
       who.hidden = !state.actor;
@@ -152,8 +160,13 @@
   // ---- tabs ----
   Array.prototype.forEach.call(document.querySelectorAll('[data-tab]'), function (button) {
     button.addEventListener('click', function () {
+      if (isStaff() && button.hasAttribute('data-admin-only')) return;
       document.querySelectorAll('[data-tab]').forEach(function (b) { b.classList.toggle('on', b === button); });
-      document.querySelectorAll('[data-panel]').forEach(function (p) { p.hidden = p.getAttribute('data-panel') !== button.getAttribute('data-tab'); });
+      document.querySelectorAll('[data-panel]').forEach(function (p) {
+        var show = p.getAttribute('data-panel') === button.getAttribute('data-tab');
+        if (show && isStaff() && p.hasAttribute('data-admin-only')) show = false;
+        p.hidden = !show;
+      });
       if (button.getAttribute('data-tab') === 'stock') loadStock();
       if (button.getAttribute('data-tab') === 'users') loadUsers();
     });

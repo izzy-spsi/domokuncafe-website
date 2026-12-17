@@ -244,6 +244,13 @@
     var cardWebp = button.getAttribute('data-card-webp');
     photo.src = full;
     photo.alt = button.getAttribute('data-alt') || '';
+    var frameW = button.getAttribute('data-width');
+    var frameH = button.getAttribute('data-height');
+    if (frameW && frameH) {
+      photo.setAttribute('width', frameW);
+      photo.setAttribute('height', frameH);
+      if (photo.parentElement) photo.parentElement.style.aspectRatio = frameW + ' / ' + frameH;
+    }
     if (card && full) photo.srcset = card + ' 800w, ' + full + ' 1600w';
     if (source && cardWebp && fullWebp) source.srcset = cardWebp + ' 800w, ' + fullWebp + ' 1600w';
     document.querySelectorAll('.product-gallery__btn').forEach(function (btn) {

@@ -1,4 +1,19 @@
-/* Merch shop. Food ordering stays on the red Order Now button; this shop uses gold. */
+/* Merch shop. Food ordering stays on the red Order Food button; this shop uses gold. */
+.shop-page .site-nav a.button.button--nav,
+.shop-page .site-nav a.button.button--nav:hover,
+.shop-page .site-nav a.button.button--nav:focus-visible {
+  background: #CC2222;
+  border-color: #CC2222;
+  color: #fff;
+}
+.shop-page .site-nav a.button.button--nav:hover,
+.shop-page .site-nav a.button.button--nav:focus-visible {
+  background: #971919;
+  border-color: #971919;
+  color: #fff;
+  outline: 2px solid #4A250D;
+  outline-offset: 2px;
+}
 .shop-page { background: var(--cream); }
 .shop-kicker {
   background: var(--brown-dark);
@@ -68,14 +83,22 @@
 .stepper button:disabled,
 .stepper input:disabled,
 #add-to-cart:disabled { cursor: not-allowed; opacity: .45; }
-.product-card__photos img,
-.product__photo > picture img {
-  width: 100%;
-  height: auto;
-  aspect-ratio: 1600 / 812;
-  object-fit: contain;
+.product-card__photos picture,
+.product__frame picture {
   background: #fff;
   display: block;
+}
+.product-card__photos picture img,
+.product__frame picture img,
+.product-gallery__btn img,
+.cart-line img {
+  aspect-ratio: auto 1600 / 812;
+  background: #fff;
+  display: block;
+  height: auto;
+  max-width: 100%;
+  object-fit: contain;
+  width: 100%;
 }
 .product-card__body { padding: 1.4rem 1.4rem 1.6rem; }
 .product-card h2 { font-size: clamp(2rem, 4vw, 3rem); margin-bottom: .4rem; }
@@ -115,14 +138,8 @@
   width: 4.6rem;
 }
 .product-gallery__btn img {
-  aspect-ratio: 1600 / 812;
-  background: #fff;
   border-radius: .55rem;
-  display: block;
   height: auto;
-  max-height: none;
-  object-fit: contain;
-  width: 100%;
 }
 .product-gallery__btn[aria-pressed="true"] { border-color: var(--red); }
 .product-gallery__btn:hover { border-color: var(--gold); }
@@ -198,7 +215,7 @@
 }
 .cart-line { border-bottom: 1px solid rgba(139, 69, 19, .12); display: grid; gap: .8rem; grid-template-columns: 92px 1fr auto; padding: .9rem 0; }
 .cart-line:last-child { border-bottom: 0; }
-.cart-line img { border-radius: .8rem; width: 100%; height: auto; aspect-ratio: 1600 / 812; object-fit: contain; background: #fff; }
+.cart-line img { border-radius: .8rem; }
 .cart-line h2 { font-size: 1.35rem; margin-bottom: .15rem; }
 .line-actions { display: flex; gap: .7rem; align-items: center; margin-top: .45rem; }
 .text-button { background: none; border: 0; color: var(--red); cursor: pointer; font: 700 .85rem var(--body); padding: 0; text-decoration: underline; }

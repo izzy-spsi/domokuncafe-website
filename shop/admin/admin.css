@@ -1,5 +1,6 @@
 /* Staff-only merch admin. Plain, dense, printable. */
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: #2b1a10; background: #fbf6ef; }
 .screen { max-width: 1200px; margin: 0 auto; padding: 0 1rem 3rem; }
 .bar { display: flex; gap: 1rem; align-items: center; padding: .9rem 0; border-bottom: 3px solid #CC2222; }
