@@ -594,8 +594,76 @@
     });
   }
 
+  function bindViewer() {
+    var dialog = document.getElementById('keycap-3d-dialog');
+    var frame = document.getElementById('keycap-3d-frame');
+    if (!dialog || !frame || dialog.dataset.bound) return;
+    dialog.dataset.bound = '1';
+    var src = frame.getAttribute('data-src') || '/shop/keycap-3d.html';
+    var status = document.getElementById('keycap-3d-status');
+
+    function ensureSrc() {
+      if (frame.getAttribute('src')) return;
+      if (status) status.hidden = false;
+      frame.setAttribute('src', src);
+    }
+
+    function openEmbed() {
+      ensureSrc();
+      if (typeof dialog.showModal === 'function') {
+        if (!dialog.open) dialog.showModal();
+        return;
+      }
+      window.location.href = src;
+    }
+
+    document.querySelectorAll('[data-viewer-open]').forEach(function (button) {
+      button.addEventListener('click', openEmbed);
+    });
+
+    document.querySelectorAll('[data-viewer-fullscreen]').forEach(function (link) {
+      link.addEventListener('click', function (event) {
+        var request = frame.requestFullscreen || frame.webkitRequestFullscreen;
+        if (!request) return;
+        event.preventDefault();
+        ensureSrc();
+        if (typeof dialog.showModal === 'function' && !dialog.open) dialog.showModal();
+        try {
+          Promise.resolve(request.call(frame)).catch(function () {
+            window.location.href = link.href;
+          });
+        } catch (error) {
+          window.location.href = link.href;
+        }
+      });
+    });
+
+    var closeButton = dialog.querySelector('[data-viewer-close]');
+    if (closeButton) {
+      closeButton.addEventListener('click', function () {
+        if (typeof dialog.close === 'function') dialog.close();
+      });
+    }
+
+    dialog.addEventListener('click', function (event) {
+      if (event.target === dialog && typeof dialog.close === 'function') dialog.close();
+    });
+
+    dialog.addEventListener('close', function () {
+      if (document.fullscreenElement === frame && document.exitFullscreen) {
+        document.exitFullscreen().catch(function () {});
+      }
+    });
+
+    frame.addEventListener('load', function () {
+      if (!frame.getAttribute('src')) return;
+      if (status) status.hidden = true;
+    });
+  }
+
   function boot() {
     bindNav();
+    bindViewer();
     paintCount();
     var page = document.body.getAttribute('data-shop-page');
     if (page === 'catalog') {
