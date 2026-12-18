@@ -15,7 +15,7 @@ const path = require('path');
 const express = require('express');
 const { Inventory } = require('./inventory');
 const { NotifyList } = require('./notify');
-const { buildOrderMessages, reservationWithSession, sendViaResend } = require('./order-email');
+const { buildOrderMessages, buildFulfillmentMessages, reservationWithSession, sendViaResend } = require('./order-email');
 const { snapshotFromSession, financialsFromPaymentIntent, exportRow } = require('./orders');
 const { createAdminRouter } = require('./admin');
 const { Users } = require('./users');
@@ -158,6 +158,7 @@ function createApp(options = {}) {
   const sendOrderMail = options.sendOrderMail || ((payload) => sendViaResend(Object.assign({
     apiKey: resendApiKey,
     from: orderEmailFrom,
+    fetchImpl: options.fetchImpl,
   }, payload)));
 
   const cartChains = new Map();
@@ -289,6 +290,7 @@ function createApp(options = {}) {
     refreshOrder,
     exportRow,
     users,
+    notifyFulfillment,
   }));
 
   app.post('/api/notify', async (req, res, next) => {
@@ -628,6 +630,43 @@ function createApp(options = {}) {
     }
   }
 
+  // Status is already saved. This never throws: a missing key or a Resend
+  // error is logged, and the claim blocks a second copy of the same transition.
+  async function notifyFulfillment(reservationId) {
+    try {
+      const current = inventory.get(reservationId);
+      const status = current && current.fulfillment && current.fulfillment.status;
+      if (status !== 'shipped' && status !== 'picked_up') return;
+      const canSend = Boolean(options.sendOrderMail) || Boolean(resendApiKey);
+      if (!canSend) {
+        console.error('Fulfillment email skipped: set RESEND_API_KEY on the shop server.', reservationId);
+        return;
+      }
+      let claim;
+      try {
+        claim = await inventory.claimFulfillmentEmail(reservationId, status);
+      } catch (error) {
+        console.error('Fulfillment email claim failed', reservationId, error.message);
+        return;
+      }
+      if (!claim || !claim.claimed) return;
+      const reservation = inventory.get(reservationId);
+      if (!reservation) return;
+      const messages = buildFulfillmentMessages(reservation, {
+        status,
+        alertTo: orderAlertTo,
+      });
+      await sendOrderMail({
+        sessionId: reservationId + '-' + status + '-' + claim.index + '-' + claim.at,
+        from: orderEmailFrom,
+        customer: messages.customer,
+        alert: messages.alert,
+      });
+    } catch (error) {
+      console.error('Fulfillment email failed', reservationId, error.message);
+    }
+  }
+
   async function reservationIdFromCharge(charge) {
     if (charge.metadata && charge.metadata.reservation_id) return charge.metadata.reservation_id;
     if (!charge.payment_intent || !stripe.paymentIntents) return null;
@@ -720,7 +759,7 @@ function snapshotShipToComplete(snapshot) {
     }
   }
 
-  return { app, inventory, notify, sweep, handleStripeEvent, publicSiteUrl };
+  return { app, inventory, notify, sweep, handleStripeEvent, publicSiteUrl, notifyFulfillment };
 }
 
 function publicSession(session) {

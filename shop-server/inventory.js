@@ -387,6 +387,37 @@ class Inventory {
     });
   }
 
+  /**
+   * Claim the right to email one fulfillment transition. Keyed by the status
+   * and that history entry's timestamp, so a repeated save of the same
+   * transition does not send another copy. Stepping back and shipping or
+   * picking up again is a new timestamp and can send again. The claim is
+   * written before the send. Packed and paid are not claimable.
+   */
+  claimFulfillmentEmail(reservationId, status) {
+    return this.lock(() => {
+      const data = this.read();
+      const reservation = data.reservations[reservationId];
+      if (!reservation || reservation.status !== 'fulfilled') return { missing: true };
+      if (status !== 'shipped' && status !== 'picked_up') return { skipped: true, status };
+      const fulfillment = reservation.fulfillment || {};
+      const current = fulfillment.status || 'paid';
+      if (current !== status) return { skipped: true, status: current };
+      const history = fulfillment.history || [];
+      const index = history.length - 1;
+      const entry = history[index];
+      if (!entry || entry.status !== status || !Number.isFinite(entry.at)) return { skipped: true, status };
+      // Index distinguishes two transitions that land in the same millisecond.
+      const key = status + ':' + index + ':' + entry.at;
+      const claims = reservation.fulfillmentEmails || {};
+      if (claims[key]) return { already: true, key, index, at: entry.at, by: entry.by || '' };
+      claims[key] = { status, index, at: entry.at, by: entry.by || '', claimedAt: Date.now() };
+      reservation.fulfillmentEmails = claims;
+      this.write(data);
+      return { claimed: true, key, index, at: entry.at, by: entry.by || '' };
+    });
+  }
+
   /** Paid orders (fulfilled reservations), newest first. */
   listOrders() {
     const data = this.read();

@@ -23,6 +23,10 @@
  * Staff sessions can list orders, open one order, refresh its stored Stripe
  * details, print a mailing label, and move fulfillment forward (packed,
  * shipped, picked up). Everything else is 403.
+ *
+ * Marking an order shipped or picked up asks notifyFulfillment to email the
+ * buyer and the shop. Mail never decides the status result: a missing Resend
+ * key or a Resend error is logged and the status response still succeeds.
  */
 
 const crypto = require('crypto');
@@ -156,7 +160,7 @@ function sessionCookie(token, expiresAt, req) {
   return parts.join('; ');
 }
 
-function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, exportRow, users }) {
+function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, exportRow, users, notifyFulfillment }) {
   const router = express.Router();
 
   router.use((req, res, next) => {
@@ -317,6 +321,13 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
         note: body.note,
         by: actorLabel(req.actor),
       });
+      if (notifyFulfillment) {
+        try {
+          await notifyFulfillment(reservation.id);
+        } catch (error) {
+          console.error('Fulfillment email failed', reservation.id, error.message);
+        }
+      }
       if (users) {
         await users.audit({
           userId: req.actor.id,
