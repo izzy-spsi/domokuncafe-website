@@ -90,11 +90,41 @@
             </div>
           </article>
         </div>
+        <section class="viewer-card" id="keycap-3d" aria-labelledby="keycap-3d-title">
+          <div class="viewer-card__media">
+            <picture>
+              <source type="image/webp" srcset="/shop/img/keycap-keychain-white-chef-card.webp">
+              <img src="/shop/img/keycap-keychain-white-chef-card.jpg" width="800" height="406" alt="White Chef Domo Cafe keycap keychain: three chef-hat Domo keycaps, one Domo Cafe logo keycap, and a silver lobster clasp.">
+            </picture>
+          </div>
+          <div class="viewer-card__copy">
+            <p class="eyebrow">Interactive preview</p>
+            <h2 id="keycap-3d-title">Try the keycap keychain in 3D</h2>
+            <p>Spin the White Chef set, zoom in, and press a keycap. The viewer stays off this page until you open it.</p>
+            <div class="viewer-card__actions">
+              <button class="button" type="button" data-viewer-open>Try in 3D</button>
+              <a class="button button--outline" href="/shop/keycap-3d.html" data-viewer-fullscreen>Open Fullscreen</a>
+            </div>
+          </div>
+        </section>
         <p class="shop-note">$4.95 USPS Ground Advantage for one set, free on 2 to 5 sets, counted together. Up to 5 sets per shipped order. Free pickup at 8340 La Palma Ave, Unit R, Buena Park, CA 90620. Ships within 2 business days. United States only.</p>
         <p class="shop-links"><a href="/shop/shipping/">Shipping</a><a href="/shop/returns/">Returns</a><a href="/shop/privacy/">Privacy</a><a href="/shop/terms/">Terms</a><a href="/shop/cart/">Cart</a></p>
       </div>
     </section>
   </main>
   <footer class="site-footer"><div class="container"><div class="footer-grid"><div><a class="brand" href="https://domokuncafe.com/"><img src="/domo-cafe-logo-transparent.png" alt="Domo Cafe"></a><p>Japanese-inspired comfort food, character-sized joy, and a table for everyone. Walk right in.</p></div><div><h3>Explore</h3><ul class="footer-links"><li><a href="https://domokuncafe.com/#menu">Menu</a></li><li><a href="https://domokuncafe.com/events/">Events calendar</a></li><li><a href="/shop/">Shop merch</a></li></ul></div><div><h3>Merch</h3><ul class="footer-links"><li><a href="/shop/shipping/">Shipping</a></li><li><a href="/shop/returns/">Returns</a></li><li><a href="/shop/privacy/">Privacy</a></li><li><a href="/shop/terms/">Terms</a></li></ul></div><div><h3>Say hi</h3><ul class="footer-links"><li><a href="mailto:info@domokuncafe.com">info@domokuncafe.com</a></li><li><a href="https://domokuncafe.com/#visit">8340 La Palma Ave, Unit R</a></li></ul></div></div><p class="footer-legal">Domo©NHK-TYO1998-2026. Domo Animation©Domo Production Committee. All rights reserved.</p><div class="footer-bottom"><span>© 2026 Domo Cafe</span></div></div></footer>
+  <dialog class="viewer-modal" id="keycap-3d-dialog" aria-labelledby="keycap-3d-dialog-title">
+    <div class="viewer-modal__bar">
+      <div class="viewer-modal__titles">
+        <h2 id="keycap-3d-dialog-title">Keycap keychain in 3D</h2>
+        <p class="viewer-modal__status" id="keycap-3d-status" role="status" hidden>Opening the 3D viewer.</p>
+      </div>
+      <div class="viewer-modal__actions">
+        <a class="button button--outline" href="/shop/keycap-3d.html" data-viewer-fullscreen>Open Fullscreen</a>
+        <button class="button" type="button" data-viewer-close>Close</button>
+      </div>
+    </div>
+    <iframe id="keycap-3d-frame" class="viewer-modal__frame" title="Domo Cafe keycap keychain in 3D" allow="fullscreen" allowfullscreen data-src="/shop/keycap-3d.html"></iframe>
+  </dialog>
 </body>
 </html>
