@@ -287,6 +287,7 @@
 .viewer-card__copy { padding: 1.4rem 1.4rem 1.6rem; }
 .viewer-card__copy h2 { font-size: clamp(1.8rem, 3vw, 2.6rem); margin-bottom: .45rem; text-wrap: balance; }
 .viewer-card__copy p { color: #694d3b; }
+.viewer-card__copy .viewer-note { color: #8a6a56; font-size: .82rem; line-height: 1.45; margin: .2rem 0 0; text-wrap: balance; }
 .viewer-card__actions { display: flex; flex-wrap: wrap; gap: .7rem; margin-top: 1rem; }
 
 .viewer-modal {
