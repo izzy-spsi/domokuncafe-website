@@ -250,7 +250,40 @@ function engine(model,maps){
 
 // A short stem snap, a second bottom-out impact and a quieter spring return.
 function mechanical(){
- let ctx,clips=[],master,on=true;
+ let ctx,clips=[],master,on=true,primed=false,playback=false,nudged=false,nudgeStarted=false,media=null,wav=null;
+ // iOS plays Web Audio on the ambient session, which the silent switch mutes.
+ // Switch to playback during the gesture, then resume and start a buffer
+ // synchronously. Older iOS has no audioSession, so a silent clip does the same job.
+ function session(){
+  try{
+   if('audioSession' in navigator&&navigator.audioSession){
+    if(navigator.audioSession.type!=='playback')navigator.audioSession.type='playback';
+    playback=navigator.audioSession.type==='playback';
+   }
+  }catch(e){}
+ }
+ function wavUrl(){
+  if(wav)return wav;
+  const n=64,buf=new ArrayBuffer(44+n),v=new DataView(buf);
+  const s=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
+  s(0,'RIFF');v.setUint32(4,36+n,true);s(8,'WAVE');s(12,'fmt ');
+  v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);
+  s(36,'data');v.setUint32(40,n,true);
+  for(let i=0;i<n;i++)v.setUint8(44+i,128);
+  wav=URL.createObjectURL(new Blob([buf],{type:'audio/wav'}));
+  return wav
+ }
+ function nudge(){
+  if(playback||nudged||nudgeStarted)return;
+  nudgeStarted=true;
+  try{
+   if(!media){media=new Audio(wavUrl());media.playsInline=true;media.setAttribute('playsinline','');media.preload='auto'}
+   const play=media.play();
+   if(play&&play.then)play.then(()=>{nudged=true}).catch(()=>{nudgeStarted=false});
+   else nudged=true
+  }catch(e){nudgeStarted=false}
+ }
  function sample(j,up){
    const sr=ctx.sampleRate,buf=ctx.createBuffer(1,Math.floor(sr*.12),sr),a=buf.getChannelData(0);
    let seed=712+1237*j,prev=0;
@@ -271,18 +304,27 @@ function mechanical(){
    return buf
  }
  function prepare(){
-   if(!on)return;
-   try{
-     if(!ctx){
-       const Audio=window.AudioContext||window.webkitAudioContext;
-       if(!Audio)throw new Error('No audio');
-       ctx=new Audio();master=ctx.createGain();master.gain.value=.86;master.connect(ctx.destination);
-     }
-     if(ctx.state!=='running')ctx.resume().catch(()=>{});
-   }catch(e){on=false}
+  if(!on)return;
+  session();
+  try{
+   if(!ctx){
+    const AudioCtx=window.AudioContext||window.webkitAudioContext;
+    if(!AudioCtx)return;
+    ctx=new AudioCtx();master=ctx.createGain();master.gain.value=.86;master.connect(ctx.destination);
+   }
+   const suspended=ctx.state!=='running';
+   if(suspended){const resume=ctx.resume();if(resume&&resume.catch)resume.catch(()=>{})}
+   if(suspended||!primed){
+    const buf=ctx.createBuffer(1,1,ctx.sampleRate||44100),src=ctx.createBufferSource();
+    src.buffer=buf;src.connect(ctx.destination);src.start(0);primed=true;
+   }
+   nudge();
+  }catch(e){}
  }
  function sound(j,up=false){
-   if(!on||!ctx)return;
+  if(!on)return;
+  prepare();
+  if(!ctx)return;
    const i=j+(up?4:0);
    let src=ctx.createBufferSource();
    src.buffer=clips[i]||(clips[i]=sample(j,up));src.playbackRate.value=.994+.012*Math.random();src.connect(master);src.start();
@@ -299,6 +341,7 @@ const flat=false;
 const $=id=>document.getElementById(id),stage=$('stage'),canvas=$('view'),context=canvas.getContext('2d',{alpha:true});
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
 const audio=mechanical(),keys=new Map(),contacts=new Map();
+for(const type of ['touchstart','touchend','pointerdown','click'])document.addEventListener(type,()=>audio.prepare(),{capture:true,passive:true});
 let frame,render,interactive=false,raf=0,previous=0,spinning=false,q,zoom=1,pan=[0,0],ease=null,drift=null;
 let resolution=1.25,fastUntil=0,gesture=null,dirty=true,initial=true;
 const push=[0,0,0,0],held=[0,0,0,0],active=[0,0,0,0],until=[0,0,0,0],depth=2.36;
@@ -419,6 +462,7 @@ function pair(){
 }
 stage.addEventListener('pointerdown',ev=>{
  if(!interactive||ev.button!==0&&ev.button!==2)return;
+ audio.prepare();
  ev.preventDefault();stage.focus({preventScroll:true});
  let x=ev.clientX,y=ev.clientY,id=ev.pointerId;
  stop();stage.setPointerCapture(id);
