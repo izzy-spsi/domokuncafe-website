@@ -614,10 +614,24 @@
     .bday-banner__link { align-self: center; background: var(--red); border-radius: 999px; color: #fff; flex-shrink: 0; font-family: "Outfit", var(--body); font-size: .78rem; font-weight: 600; letter-spacing: .06em; padding: .7rem 1.05rem; text-align: center; text-decoration: none; text-transform: uppercase; }
     .bday-banner__link:hover, .bday-banner__link:focus-visible { background: var(--red-dark); }
     .bday-banner__soon { color: var(--brown); font-family: "Outfit", var(--body); font-size: .78rem; font-weight: 600; margin: 0; }
+    .bday-banner__artlink { align-self: flex-start; flex: 0 0 auto; line-height: 0; max-width: min(18rem, 100%); }
+    .bday-banner__art--wide { max-width: 100%; }
+    .bday-promos { background: #FFF7F4; border-bottom: 3px solid var(--red); }
+    .bday-promos .bday-banner { background: transparent; border-bottom: 0; }
+    .bday-banner--open { border-bottom: 1px solid rgba(139, 69, 19, .16); }
+    @media (min-width: 1240px) {
+      .bday-promos__grid { align-items: stretch; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .9fr); }
+      .bday-banner--open { border-bottom: 0; border-right: 1px solid rgba(139, 69, 19, .16); }
+      .bday-promos .bday-banner__inner { align-items: flex-start; height: 100%; }
+      .bday-banner--open .bday-banner__inner { padding-right: 1.25rem; }
+      .bday-promos .bday-banner:last-child .bday-banner__inner { padding-left: 1.25rem; }
+    }
     @media (max-width: 700px) {
       .bday-banner__inner { align-items: flex-start; flex-direction: column; }
       .bday-banner__art { max-height: 11rem; }
       .bday-banner__link { width: 100%; }
+      .bday-banner__artlink { max-width: 100%; width: 100%; }
+      .bday-banner__inner .bday-banner__art--wide { height: auto; max-height: none; width: 100%; }
     }
     /* 2026 holiday hours. Each line hides the Pacific day after its date; the block hides after Jan 1, 2027. */
     .holiday-hours { margin: -.55rem 0 1.15rem; }
@@ -753,17 +767,35 @@
         <a class="sdd-banner__link" href="https://toast.app/r/domo-cafe-8340-la-palma-avenue/events/dine-with-domo?deeplink=true" target="_blank" rel="noopener">Get tickets</a>
       </div>
     </div>
-    <div class="bday-banner" data-bday-promo role="region" aria-label="Domo's Birthday Party, sold out">
-      <div class="container bday-banner__inner">
-        <div class="bday-soldout-art bday-banner__artwrap"><img class="bday-banner__art" src="/assets/events/domos-birthday-party.webp" alt="Domo's Birthday Party flyer"><span class="bday-soldout-stamp" aria-hidden="true">Sold Out</span><span class="bday-soldout-sr">Sold out</span></div>
-        <div class="bday-banner__copy">
-          <p class="bday-banner__kicker">Domo After Dark</p>
-          <p class="bday-banner__title">Domo's Birthday Party</p>
-          <p class="bday-banner__when"><span class="bday-banner__digits">Tuesday, December 22, 2026, 7:00 to 9:00 PM</span> Pacific</p>
-          <p>Exclusive after-hours celebration at Domo Cafe. Ticketed guests only.</p>
-          <p data-bday-early>Early bird pricing ends Wednesday, December 9.</p>
+    <div class="bday-promos" data-bday-promo>
+      <div class="container bday-promos__grid">
+        <div class="bday-banner bday-banner--open" role="region" aria-label="Domo's Birthday Breakfast">
+          <div class="bday-banner__inner">
+            <a class="bday-banner__artlink" href="https://toast.app/r/domo-cafe-8340-la-palma-avenue/events/domo-s-birthday-breakfast" target="_blank" rel="noopener">
+              <img class="bday-banner__art bday-banner__art--wide" src="/assets/events/domo-birthday-breakfast.jpg" alt="Domo's Birthday Breakfast flyer">
+            </a>
+            <div class="bday-banner__copy">
+              <p class="bday-banner__kicker">Domo After Dark</p>
+              <p class="bday-banner__title">Domo's Birthday Breakfast</p>
+              <p class="bday-banner__when"><span class="bday-banner__digits">Tuesday, December 22, 2026</span><br><span class="bday-banner__digits">9:30 to 11:30 AM</span> Pacific</p>
+              <p>The evening Birthday Party is sold out. Join Domo for a morning of breakfast favorites, festive surprises, and birthday memories.</p>
+            </div>
+            <a class="bday-banner__link" href="https://toast.app/r/domo-cafe-8340-la-palma-avenue/events/domo-s-birthday-breakfast" target="_blank" rel="noopener">Get tickets</a>
+          </div>
         </div>
-        <span class="bday-banner__link bday-soldout-cta">Sold Out<span class="bday-soldout-sr">: tickets for Domo's Birthday Party are sold out</span></span>
+        <div class="bday-banner" role="region" aria-label="Domo's Birthday Party, sold out">
+          <div class="bday-banner__inner">
+            <div class="bday-soldout-art bday-banner__artwrap"><img class="bday-banner__art" src="/assets/events/domos-birthday-party.webp" alt="Domo's Birthday Party flyer"><span class="bday-soldout-stamp" aria-hidden="true">Sold Out</span><span class="bday-soldout-sr">Sold out</span></div>
+            <div class="bday-banner__copy">
+              <p class="bday-banner__kicker">Domo After Dark</p>
+              <p class="bday-banner__title">Domo's Birthday Party</p>
+              <p class="bday-banner__when"><span class="bday-banner__digits">Tuesday, December 22, 2026, 7:00 to 9:00 PM</span> Pacific</p>
+              <p>Exclusive after-hours celebration at Domo Cafe. Ticketed guests only.</p>
+              <p data-bday-early>Early bird pricing ends Wednesday, December 9.</p>
+            </div>
+            <span class="bday-banner__link bday-soldout-cta">Sold Out<span class="bday-soldout-sr">: tickets for Domo's Birthday Party are sold out</span></span>
+          </div>
+        </div>
       </div>
     </div>
     <div id="season-slot"></div>

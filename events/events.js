@@ -414,7 +414,7 @@
               : ev.repeat
               ? '<span>' + esc(shortWhen(ev)) + '</span><strong>' + MONTHS[p2[1] - 1].slice(0, 3) + '</strong><span>' + p2[2] + '–' + p3[2] + '</span>'
               : '<span>' + DAYS[weekday(ev.date)].slice(0, 3) + '</span><strong>' + p2[2] + '</strong><span>' + MONTHS[p2[1] - 1].slice(0, 3) + '</span>';
-            return '<article class="ev-card' + (ev.image ? ' ev-card--art' : '') + '" id="' + esc(ev.id) + '">' +
+            return '<article class="ev-card' + (ev.image ? ' ev-card--art' : '') + (ev.highlight ? ' ev-card--highlight' : '') + '" id="' + esc(ev.id) + '">' +
               '<div class="ev-card__date' + (ev.repeat && !ev.repeat.until ? ' ev-card__date--ongoing' : '') + '" aria-hidden="true">' + badge + '</div>' +
               '<div class="ev-card__body">' +
                 (ev.image ? (ev.soldOut ? '<div class="bday-soldout-art ev-card__artwrap"><img class="ev-card__art" src="' + esc(ev.image) + '" alt="' + esc(ev.imageAlt || ev.title) + '"><span class="bday-soldout-stamp" aria-hidden="true">Sold Out</span><span class="bday-soldout-sr">Sold out</span></div>' : '<img class="ev-card__art" src="' + esc(ev.image) + '" alt="' + esc(ev.imageAlt || ev.title) + '">') : '') +
