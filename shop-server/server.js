@@ -18,10 +18,12 @@ const { NotifyList } = require('./notify');
 const { buildOrderMessages, buildFulfillmentMessages, reservationWithSession, sendViaResend } = require('./order-email');
 const { snapshotFromSession, financialsFromPaymentIntent, exportRow } = require('./orders');
 const { createAdminRouter } = require('./admin');
+const { fulfillmentEmailKind } = require('./fulfillment');
 const { Users } = require('./users');
 const { loadShippingConfig, publicShippingConfig } = require('./shipping/config');
 const { createShippingProvider } = require('./shipping/provider');
 const { createShippingService } = require('./shipping/service');
+const { PackagePresets } = require('./package-presets');
 const {
   PRICE_CENTS,
   VARIANTS,
@@ -181,6 +183,7 @@ function createApp(options = {}) {
       provider: shippingProvider,
       options: {
         now: options.shippingNow || (options.shipping && options.shipping.now),
+        fetchLabel: options.shippingFetch || (options.shipping && options.shipping.fetch),
       },
     });
   } catch (error) {
@@ -311,6 +314,12 @@ function createApp(options = {}) {
 
   app.use(express.json({ limit: '32kb' }));
 
+  const presets = options.presets || new PackagePresets(
+    options.presetsPath
+    || process.env.PACKAGE_PRESETS_PATH
+    || path.join(path.dirname(inventory.filePath || path.join(__dirname, 'data', 'inventory.json')), 'package-presets.json'),
+  );
+
   app.use('/api/admin', createAdminRouter({
     adminToken,
     inventory,
@@ -320,6 +329,7 @@ function createApp(options = {}) {
     users,
     notifyFulfillment,
     shipping,
+    presets,
   }));
 
   app.post('/api/notify', async (req, res, next) => {
@@ -664,8 +674,8 @@ function createApp(options = {}) {
   async function notifyFulfillment(reservationId) {
     try {
       const current = inventory.get(reservationId);
-      const status = current && current.fulfillment && current.fulfillment.status;
-      if (status !== 'shipped' && status !== 'picked_up') return;
+      const status = fulfillmentEmailKind(current);
+      if (!status) return;
       const canSend = Boolean(options.sendOrderMail) || Boolean(resendApiKey);
       if (!canSend) {
         console.error('Fulfillment email skipped: set RESEND_API_KEY on the shop server.', reservationId);

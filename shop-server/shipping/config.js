@@ -96,7 +96,7 @@ function parsePositiveInt(value, fallback) {
 function loadShippingConfig(options = {}) {
   const env = options.env || process.env;
   const token = options.token != null ? String(options.token) : String(env.SHIPPO_API_TOKEN || '');
-  const labelFileType = String(options.labelFileType || env.SHIPPO_LABEL_FILE_TYPE || 'PDF').trim() || 'PDF';
+  const labelFileType = String(options.labelFileType || env.SHIPPO_LABEL_FILE_TYPE || 'PDF_4x6').trim() || 'PDF_4x6';
   const rateTtlMinutes = options.rateTtlMinutes != null
     ? parsePositiveInt(options.rateTtlMinutes, 60)
     : parsePositiveInt(env.SHIPPO_RATE_TTL_MINUTES, 60);
@@ -109,7 +109,7 @@ function loadShippingConfig(options = {}) {
     configured: token.length > 0,
     mode: tokenMode(token),
     origin: options.origin || originFromEnv(env),
-    labelFileType: LABEL_FILE_TYPES.has(labelFileType) ? labelFileType : 'PDF',
+    labelFileType: LABEL_FILE_TYPES.has(labelFileType) ? labelFileType : 'PDF_4x6',
     rateTtlMs: rateTtlMinutes * 60 * 1000,
     rateTtlMinutes,
     timeoutMs,
@@ -127,7 +127,7 @@ function publicShippingConfig(config) {
     configured: Boolean(config && config.configured),
     provider: (config && config.provider) || 'shippo',
     mode: (config && config.mode) || null,
-    labelFileType: (config && config.labelFileType) || 'PDF',
+    labelFileType: (config && config.labelFileType) || 'PDF_4x6',
     rateTtlMinutes: (config && config.rateTtlMinutes) || 60,
     presets: (config && config.presets) || PARCEL_PRESETS,
     origin: config && config.origin ? {

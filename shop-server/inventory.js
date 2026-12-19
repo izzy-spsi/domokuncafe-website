@@ -11,6 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { VARIANTS, CAFE_INITIAL, HOME_INITIAL } = require('./catalog');
+const { fulfillmentEmailKind } = require('./fulfillment');
 
 function seed() {
   const variants = {};
@@ -388,11 +389,12 @@ class Inventory {
   }
 
   /**
-   * Claim the right to email one fulfillment transition. Keyed by the status
-   * and that history entry's timestamp, so a repeated save of the same
-   * transition does not send another copy. Stepping back and shipping or
-   * picking up again is a new timestamp and can send again. The claim is
-   * written before the send. Packed and paid are not claimable.
+   * Claim the right to email one shipped or picked-up episode. Handoff,
+   * in transit, and a later delivered mark on a ship order are the same
+   * shipped episode. A repeated save, or the next step inside that episode,
+   * does not send another copy. Stepping back and shipping or picking up
+   * again starts a new episode and can send again. The claim is written
+   * before the send.
    */
   claimFulfillmentEmail(reservationId, status) {
     return this.lock(() => {
@@ -400,18 +402,22 @@ class Inventory {
       const reservation = data.reservations[reservationId];
       if (!reservation || reservation.status !== 'fulfilled') return { missing: true };
       if (status !== 'shipped' && status !== 'picked_up') return { skipped: true, status };
-      const fulfillment = reservation.fulfillment || {};
-      const current = fulfillment.status || 'paid';
-      if (current !== status) return { skipped: true, status: current };
-      const history = fulfillment.history || [];
-      const index = history.length - 1;
+      const kind = fulfillmentEmailKind(reservation);
+      if (kind !== status) return { skipped: true, status: (reservation.fulfillment && reservation.fulfillment.status) || 'paid' };
+      const history = (reservation.fulfillment && reservation.fulfillment.history) || [];
+      let index = history.length - 1;
+      while (index > 0 && fulfillmentEmailKind({ location: reservation.location, fulfillment: { status: history[index - 1] && history[index - 1].status } }) === kind) {
+        index -= 1;
+      }
       const entry = history[index];
-      if (!entry || entry.status !== status || !Number.isFinite(entry.at)) return { skipped: true, status };
-      // Index distinguishes two transitions that land in the same millisecond.
-      const key = status + ':' + index + ':' + entry.at;
+      if (!entry || fulfillmentEmailKind({ location: reservation.location, fulfillment: { status: entry.status } }) !== kind || !Number.isFinite(entry.at)) {
+        return { skipped: true, status: kind };
+      }
+      // The episode start stays the same when staff save again or move from handoff to in transit.
+      const key = kind + ':' + index + ':' + entry.at;
       const claims = reservation.fulfillmentEmails || {};
       if (claims[key]) return { already: true, key, index, at: entry.at, by: entry.by || '' };
-      claims[key] = { status, index, at: entry.at, by: entry.by || '', claimedAt: Date.now() };
+      claims[key] = { status: kind, index, at: entry.at, by: entry.by || '', claimedAt: Date.now() };
       reservation.fulfillmentEmails = claims;
       this.write(data);
       return { claimed: true, key, index, at: entry.at, by: entry.by || '' };
@@ -539,11 +545,42 @@ class Inventory {
       const fulfillment = reservation.fulfillment || { status: 'paid', history: [] };
       fulfillment.status = status;
       fulfillment.history = (fulfillment.history || []).concat([{ status, at, by: by || 'admin', note: note ? String(note).slice(0, 200) : undefined }]);
+      fulfillment.auditLog = (Array.isArray(fulfillment.auditLog) ? fulfillment.auditLog : []).concat([{
+        at,
+        by: by || 'admin',
+        action: 'legacy.status',
+        from: current,
+        to: status,
+        note: note ? String(note).slice(0, 200) : undefined,
+      }]);
       if (status === 'shipped') {
         fulfillment.tracking = { number: tracking.replace(/\s+/g, ''), carrier: String(carrier || 'USPS').slice(0, 20), at };
       }
       if (status === 'packed' && current === 'shipped') delete fulfillment.tracking;
       reservation.fulfillment = fulfillment;
+      this.write(data);
+      return reservation;
+    });
+  }
+
+  /**
+   * Mutate the stored fulfillment record (verification, canonical state,
+   * handoff, package, append-only audit log). GET routes never call this.
+   */
+  updateFulfillment(reservationId, mutator) {
+    return this.lock(() => {
+      const data = this.read();
+      const reservation = data.reservations[reservationId];
+      if (!reservation || reservation.status !== 'fulfilled') {
+        const error = new Error('Order not found.');
+        error.status = 404;
+        throw error;
+      }
+      reservation.fulfillment = reservation.fulfillment || { status: 'paid', history: [] };
+      reservation.fulfillment.history = Array.isArray(reservation.fulfillment.history) ? reservation.fulfillment.history : [];
+      reservation.fulfillment.auditLog = Array.isArray(reservation.fulfillment.auditLog) ? reservation.fulfillment.auditLog : [];
+      const next = mutator(reservation.fulfillment, reservation);
+      if (next) reservation.fulfillment = next;
       this.write(data);
       return reservation;
     });

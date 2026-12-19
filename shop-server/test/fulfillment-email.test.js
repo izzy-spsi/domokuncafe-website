@@ -560,3 +560,67 @@ test('a Resend error still saves the status and does not send that transition ag
     server.close();
   }
 }));
+
+test('handoff, in transit, and pickup delivered email once', () => serial(async () => {
+  const inventory = new Inventory(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'domo-flow-mail-')), 'inventory.json'));
+  const shipId = await readyOrder(inventory, {
+    location: 'home',
+    items: [{ variantId: 'pink-classic', qty: 1 }],
+    order: {
+      email: 'hailey@example.com',
+      customerName: 'Hailey Guest',
+      shippingAddress: { name: 'Hailey Guest', line1: '100 Main St', city: 'Buena Park', state: 'CA', postalCode: '90620', country: 'US' },
+    },
+    sessionId: 'cs_flow_ship',
+  });
+  const pickupId = await readyOrder(inventory, {
+    location: 'cafe',
+    items: [{ variantId: 'white-chef', qty: 1 }],
+    order: { email: 'bo@example.com', customerName: 'Bo Pickup' },
+    sessionId: 'cs_flow_pick',
+  });
+  const calls = [];
+  const { app } = appWith(inventory, {
+    resendApiKey: 're_test_shop_key',
+    fetchImpl: async (url, opts) => {
+      calls.push(JSON.parse(opts.body));
+      return { ok: true, status: 200, text: async () => '{}' };
+    },
+  });
+  const server = await listen(app);
+  try {
+    const handed = await call(server, 'POST', '/api/admin/orders/' + shipId + '/fulfillment/transition', {
+      status: 'in_transit', override: true, trackingNumber: TRACKING, carrier: 'USPS',
+    }, TOKEN);
+    assert.equal(handed.status, 200);
+    assert.equal(handed.json.fulfillmentState, 'in_transit');
+    assert.equal(calls.length, 2);
+    assert.match(calls[0].text, /Your Domo Cafe order has shipped/);
+    assert.match(calls[0].text, /Tracking number: 9400111899223334445566/);
+    assert.match(calls[1].text, /Status: Shipped/);
+    assert.match(calls[1].text, /Marked by: break-glass \(admin\)/);
+
+    assert.equal((await call(server, 'POST', '/api/admin/orders/' + shipId + '/fulfillment/transition', {
+      status: 'in_transit', override: true,
+    }, TOKEN)).status, 200);
+    assert.equal((await call(server, 'POST', '/api/admin/orders/' + shipId + '/fulfillment/transition', {
+      status: 'delivered', override: true,
+    }, TOKEN)).status, 200);
+    assert.equal(calls.length, 2, 'later steps in the same shipped episode do not email again');
+
+    const picked = await call(server, 'POST', '/api/admin/orders/' + pickupId + '/fulfillment/transition', {
+      status: 'delivered', override: true,
+    }, TOKEN);
+    assert.equal(picked.status, 200);
+    assert.equal(picked.json.fulfillmentState, 'delivered');
+    assert.equal(calls.length, 4);
+    assert.match(calls[2].text, /picked up at Domo Cafe, 8340 La Palma Ave, Unit R, Buena Park, CA 90620/);
+    assert.match(calls[3].text, /Status: Picked up/);
+    assert.equal((await call(server, 'POST', '/api/admin/orders/' + pickupId + '/fulfillment/transition', {
+      status: 'delivered', override: true,
+    }, TOKEN)).status, 200);
+    assert.equal(calls.length, 4);
+  } finally {
+    server.close();
+  }
+}));

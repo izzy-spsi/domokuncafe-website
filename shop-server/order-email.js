@@ -6,6 +6,7 @@
  */
 
 const { PRICE_CENTS } = require('./catalog');
+const { fulfillmentEmailKind } = require('./fulfillment');
 
 const CONTACT_EMAIL = 'info@domokuncafe.com';
 const CONTACT_PHONE = '415-360-3666';
@@ -157,7 +158,10 @@ function trackingLines(reservation) {
 function latestTransition(reservation, status) {
   const history = (reservation.fulfillment && reservation.fulfillment.history) || [];
   for (let i = history.length - 1; i >= 0; i -= 1) {
-    if (history[i] && history[i].status === status) return history[i];
+    const entry = history[i];
+    if (!entry) continue;
+    const kind = fulfillmentEmailKind({ location: reservation.location, fulfillment: { status: entry.status } });
+    if (kind === status || entry.status === status) return entry;
   }
   return null;
 }
@@ -218,7 +222,7 @@ function messageFrom(to, subject, lines) {
  */
 function buildFulfillmentMessages(reservation, options) {
   const opts = options || {};
-  const status = opts.status || (reservation.fulfillment && reservation.fulfillment.status);
+  const status = fulfillmentEmailKind(reservation) || opts.status || (reservation.fulfillment && reservation.fulfillment.status);
   const label = FULFILLMENT_LABELS[status];
   if (!label) return { customer: null, alert: null };
   const order = reservation.order || {};

@@ -23,12 +23,14 @@
  * least 24 characters. Without it every admin route answers 503.
  *
  * Staff sessions can list orders, open one order, refresh its stored Stripe
- * details, print a mailing label, and move fulfillment forward (packed,
- * shipped, picked up). Everything else is 403.
+ * details, print a mailing label, work the fulfillment queues, verify SKUs,
+ * buy or reprint a 4×6 carrier label, and move fulfillment forward. Admin-only
+ * actions (users, stock, export, void/refund labels, overrides) answer 403.
  *
- * Marking an order shipped or picked up asks notifyFulfillment to email the
- * buyer and the shop. Mail never decides the status result: a missing Resend
- * key or a Resend error is logged and the status response still succeeds.
+ * Marking an order shipped or picked up, including handoff, in transit, and
+ * pickup delivered, asks notifyFulfillment to email the buyer and the shop.
+ * Mail never decides the status result: a missing Resend key or a Resend error
+ * is logged and the status response still succeeds.
  */
 
 const crypto = require('crypto');
@@ -36,6 +38,26 @@ const express = require('express');
 const { VARIANTS, royaltyRate } = require('./catalog');
 const { mailingLabelForOrder } = require('./mailing-label');
 const { shippingSummary } = require('./shipping/view');
+const { packingSlipForOrder } = require('./packing-slip');
+const { scaleToParcelMass } = require('./scale');
+const { parseParcel } = require('./shipping/parcel');
+const {
+  CANONICAL_STATES,
+  QUEUES,
+  canonicalState,
+  canTransition,
+  verificationProgress,
+  requireVerified,
+  appendAudit,
+  auditEntry,
+  matchesQueue,
+  queueCounts,
+  orderDay,
+  permissionMatrix,
+  isAdmin,
+  publicFulfillment,
+  isPickup,
+} = require('./fulfillment');
 
 function tokenMatches(given, expected) {
   const a = crypto.createHash('sha256').update(String(given)).digest();
@@ -114,6 +136,8 @@ function adminView(reservation, exportRow, stripeConfigured) {
     tracking: (reservation.fulfillment && reservation.fulfillment.tracking) || null,
     recovered: reservation.recovered || null,
     postage: shippingSummary(reservation),
+    fulfillment: publicFulfillment(reservation),
+    fulfillmentState: canonicalState(reservation),
     detailsLoaded: !missingDetails(reservation).includes('customer'),
     missingDetails: missingDetails(reservation),
     missingMessage: missingMessage(reservation, stripeConfigured),
@@ -172,7 +196,7 @@ function shippingError(res, error) {
   res.status(status).json(payload);
 }
 
-function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, exportRow, users, notifyFulfillment, shipping }) {
+function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, exportRow, users, notifyFulfillment, shipping, presets }) {
   const router = express.Router();
 
   router.use((req, res, next) => {
@@ -264,6 +288,51 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
     res.json({ orders: inventory.listOrders().map((reservation) => adminView(reservation, exportRow, Boolean(stripe))) });
   });
 
+  router.get('/permissions', (req, res) => {
+    res.json({
+      role: req.actor.role,
+      matrix: permissionMatrix(),
+      can: {
+        adminOnly: isAdmin(req.actor),
+        voidLabel: isAdmin(req.actor),
+        override: isAdmin(req.actor),
+        export: isAdmin(req.actor),
+      },
+    });
+  });
+
+  router.get('/queues', (req, res) => {
+    const date = req.query.date ? String(req.query.date) : '';
+    const queue = req.query.queue ? String(req.query.queue) : '';
+    const orders = inventory.listOrders();
+    const filtered = orders.filter((reservation) => {
+      if (date && orderDay(reservation) !== date) return false;
+      if (queue && !matchesQueue(reservation, queue)) return false;
+      return true;
+    });
+    res.json({
+      date: date || null,
+      queue: queue || null,
+      queues: QUEUES,
+      counts: queueCounts(orders, date || null),
+      orders: filtered.map((reservation) => adminView(reservation, exportRow, Boolean(stripe))),
+    });
+  });
+
+  router.get('/package-presets', (req, res) => {
+    res.json({ presets: presets ? presets.list() : [] });
+  });
+
+  router.post('/package-presets', requireAdmin, (req, res, next) => {
+    try {
+      if (!presets) return res.status(503).json({ error: 'Package presets are not configured.' });
+      const saved = presets.write((req.body && req.body.presets) || []);
+      res.json({ presets: saved });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.get('/orders/:id/mailing-label', (req, res, next) => {
     try {
       const reservation = inventory.get(req.params.id);
@@ -281,6 +350,15 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
       next(error);
     }
   });
+
+  async function emailFulfillment(reservationId) {
+    if (!notifyFulfillment) return;
+    try {
+      await notifyFulfillment(reservationId);
+    } catch (error) {
+      console.error('Fulfillment email failed', reservationId, error.message);
+    }
+  }
 
   function requireShipping(req, res) {
     if (!shipping) {
@@ -349,6 +427,13 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
   router.post('/orders/:id/shipping/purchase', async (req, res) => {
     try {
       if (!requireShipping(req, res)) return;
+      const reservation = inventory.get(req.params.id);
+      if (!reservation || reservation.status !== 'fulfilled') return res.status(404).json({ error: 'Order not found.' });
+      try {
+        requireVerified(reservation, { admin: isAdmin(req.actor), override: Boolean(req.body && req.body.overrideVerification) });
+      } catch (error) {
+        return res.status(error.status || 409).json({ error: error.message });
+      }
       const result = await shipping.purchase(req.params.id, req.body || {}, actorLabel(req.actor));
       if (users) {
         await users.audit({
@@ -383,7 +468,47 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
     }
   });
 
-  router.post('/orders/:id/shipping/refund', async (req, res) => {
+  router.post('/orders/:id/shipping/reprint', async (req, res) => {
+    try {
+      if (!requireShipping(req, res)) return;
+      const result = await shipping.reprintLabel(req.params.id, actorLabel(req.actor));
+      await inventory.updateFulfillment(req.params.id, (fulfillment, reservation) => {
+        appendAudit(fulfillment, auditEntry({
+          actor: req.actor,
+          action: 'label.reprint',
+          from: canonicalState(reservation),
+          to: canonicalState(reservation),
+          note: 'Reprinted stored Shippo label without purchasing another.',
+        }));
+        return fulfillment;
+      });
+      if (users) {
+        await users.audit({
+          userId: req.actor.id,
+          role: req.actor.role,
+          action: 'shipping.reprint',
+          target: req.params.id,
+        });
+      }
+      res.json(result);
+    } catch (error) {
+      shippingError(res, error);
+    }
+  });
+
+  router.get('/orders/:id/shipping/label-file', async (req, res) => {
+    try {
+      if (!requireShipping(req, res)) return;
+      const file = await shipping.fetchLabelPdf(req.params.id, actorLabel(req.actor));
+      res.set('Content-Type', file.contentType || 'application/pdf');
+      res.set('Content-Disposition', 'inline; filename="domo-label-' + req.params.id + '.pdf"');
+      res.send(file.buffer);
+    } catch (error) {
+      shippingError(res, error);
+    }
+  });
+
+  router.post('/orders/:id/shipping/refund', requireAdmin, async (req, res) => {
     try {
       if (!requireShipping(req, res)) return;
       const result = await shipping.refund(req.params.id, actorLabel(req.actor));
@@ -401,13 +526,365 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
     }
   });
 
-  router.post('/orders/:id/shipping/refund/refresh', async (req, res) => {
+  router.post('/orders/:id/shipping/refund/refresh', requireAdmin, async (req, res) => {
     try {
       if (!requireShipping(req, res)) return;
       res.json(await shipping.refreshRefund(req.params.id, actorLabel(req.actor)));
     } catch (error) {
       shippingError(res, error);
     }
+  });
+
+  router.get('/orders/:id/packing-slip', (req, res, next) => {
+    try {
+      const reservation = inventory.get(req.params.id);
+      res.json(packingSlipForOrder(reservation));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get('/orders/:id/fulfillment', (req, res) => {
+    const reservation = inventory.get(req.params.id);
+    if (!reservation || reservation.status !== 'fulfilled') return res.status(404).json({ error: 'Order not found.' });
+    res.json(Object.assign(adminView(reservation, exportRow, Boolean(stripe)), {
+      permissions: permissionMatrix(),
+    }));
+  });
+
+  router.post('/orders/:id/fulfillment/verify', async (req, res, next) => {
+    try {
+      const body = req.body || {};
+      const reservation = await inventory.updateFulfillment(req.params.id, (fulfillment, current) => {
+        const lines = fulfillment.verification && fulfillment.verification.lines ? fulfillment.verification.lines : {};
+        const wanted = Array.isArray(body.lines) ? body.lines : [{ variantId: body.variantId, qty: body.qty, verifiedQty: body.verifiedQty }];
+        for (const row of wanted) {
+          const item = (current.items || []).find((entry) => entry.variantId === row.variantId);
+          if (!item) {
+            const error = new Error('Unknown SKU on this order.');
+            error.status = 400;
+            throw error;
+          }
+          const verifiedQty = row.verifiedQty != null ? Number(row.verifiedQty) : Number(row.qty);
+          if (!Number.isInteger(verifiedQty) || verifiedQty < 0) {
+            const error = new Error('Enter the counted quantity for ' + item.variantId + '.');
+            error.status = 400;
+            throw error;
+          }
+          if (verifiedQty !== item.qty) {
+            const error = new Error('Counted quantity for ' + item.variantId + ' must match the ordered quantity of ' + item.qty + '.');
+            error.status = 409;
+            throw error;
+          }
+          lines[item.variantId] = {
+            qty: item.qty,
+            verifiedQty,
+            by: actorLabel(req.actor),
+            at: Date.now(),
+          };
+        }
+        fulfillment.verification = {
+          lines,
+          complete: false,
+          override: (fulfillment.verification && fulfillment.verification.override) || null,
+        };
+        const progress = verificationProgress(Object.assign({}, current, { fulfillment }));
+        fulfillment.verification.complete = progress.complete;
+        appendAudit(fulfillment, auditEntry({
+          actor: req.actor,
+          action: 'verify',
+          from: canonicalState(current),
+          to: canonicalState(current),
+          note: body.note,
+          extra: { lines: wanted.map((row) => row.variantId) },
+        }));
+        return fulfillment;
+      });
+      res.json(adminView(reservation, exportRow, Boolean(stripe)));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post('/orders/:id/fulfillment/override-verify', requireAdmin, async (req, res, next) => {
+    try {
+      const reason = String((req.body && req.body.reason) || '').trim();
+      if (reason.length < 3) return res.status(400).json({ error: 'Say why verification is overridden.' });
+      const reservation = await inventory.updateFulfillment(req.params.id, (fulfillment, current) => {
+        fulfillment.verification = fulfillment.verification || { lines: {}, complete: false };
+        fulfillment.verification.override = { by: actorLabel(req.actor), at: Date.now(), reason: reason.slice(0, 200) };
+        fulfillment.verification.complete = true;
+        appendAudit(fulfillment, auditEntry({
+          actor: req.actor,
+          action: 'verify.override',
+          from: canonicalState(current),
+          to: canonicalState(current),
+          note: reason,
+        }));
+        return fulfillment;
+      });
+      res.json(adminView(reservation, exportRow, Boolean(stripe)));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post('/orders/:id/fulfillment/package', async (req, res, next) => {
+    try {
+      const body = req.body || {};
+      const reservation = inventory.get(req.params.id);
+      if (!reservation || reservation.status !== 'fulfilled') return res.status(404).json({ error: 'Order not found.' });
+      const qty = (reservation.items || []).reduce((sum, item) => sum + item.qty, 0);
+      const preset = body.presetId && presets
+        ? (presets.list().find((item) => item.id === body.presetId) || presets.forQty(qty))
+        : (presets ? presets.forQty(qty) : null);
+      let parcelInput = Object.assign({}, preset || {}, body.parcel || {});
+      if (body.scale) {
+        const mass = scaleToParcelMass(body.scale);
+        parcelInput.weight = mass.weight;
+        parcelInput.mass_unit = mass.mass_unit;
+        parcelInput.scale = body.scale;
+      }
+      const parcel = parseParcel(parcelInput, preset);
+      const saved = await inventory.updateFulfillment(req.params.id, (fulfillment, current) => {
+        fulfillment.package = {
+          presetId: (body.presetId || (preset && preset.id) || 'custom'),
+          parcel,
+          scale: body.scale || null,
+          by: actorLabel(req.actor),
+          at: Date.now(),
+        };
+        appendAudit(fulfillment, auditEntry({
+          actor: req.actor,
+          action: 'package',
+          from: canonicalState(current),
+          to: canonicalState(current),
+          note: body.note || ((fulfillment.package.presetId || '') + ' ' + parcel.weight + parcel.mass_unit),
+        }));
+        return fulfillment;
+      });
+      res.json(Object.assign(adminView(saved, exportRow, Boolean(stripe)), { parcel }));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post('/orders/:id/fulfillment/transition', async (req, res, next) => {
+    try {
+      const body = req.body || {};
+      const wanted = String(body.status || body.state || '').trim();
+      const reservation = inventory.get(req.params.id);
+      if (!reservation || reservation.status !== 'fulfilled') return res.status(404).json({ error: 'Order not found.' });
+      const admin = isAdmin(req.actor);
+      const override = Boolean(body.override) && admin;
+      if (body.override && !admin) return res.status(403).json({ error: 'Only an admin can override a restricted transition.' });
+      if (!canTransition(reservation, wanted, { admin, override })) {
+        return res.status(400).json({ error: 'Cannot move a ' + canonicalState(reservation) + ' order to ' + wanted + '.' });
+      }
+      const target = wanted === 'picked_up' ? 'delivered' : (wanted === 'paid' ? 'unfulfilled' : wanted);
+      if ((target === 'packed' || target === 'label_created') && !override) {
+        try {
+          requireVerified(reservation, { admin, override: false });
+        } catch (error) {
+          return res.status(error.status || 409).json({ error: error.message });
+        }
+      }
+      if (target === 'label_created' && !isPickup(reservation)) {
+        const postage = reservation.shipping && reservation.shipping.current;
+        if (!postage || postage.status !== 'purchased' || !postage.transaction_id) {
+          return res.status(409).json({ error: 'Buy the carrier label before marking this order label created.' });
+        }
+      }
+      if (target === 'exception' && !String(body.note || '').trim()) {
+        return res.status(400).json({ error: 'Enter an exception reason.' });
+      }
+      if (canonicalState(reservation) === 'exception' && target !== 'exception' && !admin) {
+        return res.status(403).json({ error: 'Only an admin can resolve an exception.' });
+      }
+      const tracking = String(body.trackingNumber || (reservation.shipping && reservation.shipping.current && reservation.shipping.current.tracking_number) || '').trim();
+      const updated = await inventory.updateFulfillment(req.params.id, (fulfillment, current) => {
+        const from = canonicalState(current);
+        fulfillment.status = target === 'delivered' && isPickup(current) && wanted === 'picked_up' ? 'picked_up' : target;
+        fulfillment.history = (fulfillment.history || []).concat([{
+          status: fulfillment.status,
+          at: Date.now(),
+          by: actorLabel(req.actor),
+          note: body.note ? String(body.note).slice(0, 200) : undefined,
+        }]);
+        if (target === 'exception') {
+          fulfillment.exception = { reason: String(body.note).slice(0, 200), at: Date.now(), by: actorLabel(req.actor), from };
+        }
+        if (from === 'exception' && target !== 'exception') fulfillment.exception = null;
+        if ((target === 'handed_off' || target === 'in_transit') && tracking) {
+          fulfillment.tracking = {
+            number: tracking.replace(/\s+/g, ''),
+            carrier: String(body.carrier || (current.shipping && current.shipping.current && current.shipping.current.carrier) || 'USPS').slice(0, 20),
+            at: Date.now(),
+          };
+        }
+        appendAudit(fulfillment, auditEntry({
+          actor: req.actor,
+          action: override ? 'transition.override' : 'transition',
+          from,
+          to: fulfillment.status,
+          note: body.note,
+        }));
+        return fulfillment;
+      });
+      await emailFulfillment(updated.id);
+      if (users) {
+        await users.audit({
+          userId: req.actor.id,
+          role: req.actor.role,
+          action: 'fulfillment.transition',
+          target: req.params.id,
+          detail: target,
+        });
+      }
+      res.json(adminView(updated, exportRow, Boolean(stripe)));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post('/orders/:id/fulfillment/handoff', async (req, res, next) => {
+    try {
+      const body = req.body || {};
+      const reservation = inventory.get(req.params.id);
+      if (!reservation || reservation.status !== 'fulfilled') return res.status(404).json({ error: 'Order not found.' });
+      if (canonicalState(reservation) !== 'label_created' && !(isAdmin(req.actor) && body.override)) {
+        return res.status(409).json({ error: 'Handoff is recorded after the label is created.' });
+      }
+      const method = String(body.method || body.carrier || 'USPS drop-off').trim().slice(0, 80);
+      const note = String(body.note || body.acceptanceNote || '').trim().slice(0, 400);
+      const updated = await inventory.updateFulfillment(req.params.id, (fulfillment, current) => {
+        const from = canonicalState(current);
+        fulfillment.handoff = {
+          by: actorLabel(req.actor),
+          at: Date.now(),
+          method,
+          carrier: String(body.carrier || 'USPS').slice(0, 40),
+          acceptanceNote: note || null,
+        };
+        fulfillment.status = 'handed_off';
+        fulfillment.history = (fulfillment.history || []).concat([{
+          status: 'handed_off',
+          at: Date.now(),
+          by: actorLabel(req.actor),
+          note: note || method,
+        }]);
+        const tracking = (current.shipping && current.shipping.current && current.shipping.current.tracking_number) || (fulfillment.tracking && fulfillment.tracking.number);
+        if (tracking) {
+          fulfillment.tracking = {
+            number: String(tracking).replace(/\s+/g, ''),
+            carrier: String(body.carrier || 'USPS').slice(0, 20),
+            at: Date.now(),
+          };
+        }
+        appendAudit(fulfillment, auditEntry({
+          actor: req.actor,
+          action: 'handoff',
+          from,
+          to: 'handed_off',
+          note: note || method,
+          extra: { method, acceptanceNote: note || null },
+        }));
+        return fulfillment;
+      });
+      await emailFulfillment(updated.id);
+      res.json(adminView(updated, exportRow, Boolean(stripe)));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post('/handoff/batch', async (req, res, next) => {
+    try {
+      const body = req.body || {};
+      const date = body.date ? String(body.date) : null;
+      const method = String(body.method || body.carrier || 'USPS drop-off').trim().slice(0, 80);
+      const note = String(body.note || body.acceptanceNote || '').trim().slice(0, 400);
+      const ids = Array.isArray(body.orderIds) ? body.orderIds : inventory.listOrders()
+        .filter((reservation) => canonicalState(reservation) === 'label_created' && (!date || orderDay(reservation) === date))
+        .map((reservation) => reservation.id);
+      const results = [];
+      for (const id of ids) {
+        const reservation = inventory.get(id);
+        if (!reservation || canonicalState(reservation) !== 'label_created') continue;
+        const updated = await inventory.updateFulfillment(id, (fulfillment, current) => {
+          fulfillment.handoff = {
+            by: actorLabel(req.actor),
+            at: Date.now(),
+            method,
+            carrier: String(body.carrier || 'USPS').slice(0, 40),
+            acceptanceNote: note || null,
+            batch: true,
+          };
+          fulfillment.status = 'handed_off';
+          fulfillment.history = (fulfillment.history || []).concat([{
+            status: 'handed_off',
+            at: Date.now(),
+            by: actorLabel(req.actor),
+            note: note || method,
+          }]);
+          appendAudit(fulfillment, auditEntry({
+            actor: req.actor,
+            action: 'handoff.batch',
+            from: 'label_created',
+            to: 'handed_off',
+            note: note || method,
+            extra: { method, acceptanceNote: note || null },
+          }));
+          return fulfillment;
+        });
+        await emailFulfillment(updated.id);
+        results.push(adminView(updated, exportRow, Boolean(stripe)));
+      }
+      res.json({ handedOff: results.length, orders: results });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post('/orders/:id/fulfillment/note', async (req, res, next) => {
+    try {
+      const note = String((req.body && (req.body.note || req.body.acceptanceNote)) || '').trim();
+      if (!note) return res.status(400).json({ error: 'Enter an acceptance scan note.' });
+      const reservation = await inventory.updateFulfillment(req.params.id, (fulfillment, current) => {
+        fulfillment.handoff = Object.assign({}, fulfillment.handoff || {}, {
+          acceptanceNote: note.slice(0, 400),
+          noteBy: actorLabel(req.actor),
+          noteAt: Date.now(),
+        });
+        appendAudit(fulfillment, auditEntry({
+          actor: req.actor,
+          action: 'acceptance.note',
+          from: canonicalState(current),
+          to: canonicalState(current),
+          note,
+        }));
+        return fulfillment;
+      });
+      res.json(adminView(reservation, exportRow, Boolean(stripe)));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get('/export/audit', requireAdmin, (req, res) => {
+    const orders = inventory.listOrders().map((reservation) => ({
+      id: reservation.id,
+      fulfillmentState: canonicalState(reservation),
+      storedStatus: (reservation.fulfillment && reservation.fulfillment.status) || 'paid',
+      auditLog: (reservation.fulfillment && reservation.fulfillment.auditLog) || [],
+      verification: verificationProgress(reservation),
+      handoff: (reservation.fulfillment && reservation.fulfillment.handoff) || null,
+    }));
+    res.json({
+      source: 'domo-merch-shop-audit',
+      generatedAt: new Date().toISOString(),
+      orders,
+    });
   });
 
   // ?refresh=1 is ignored on purpose: a GET never reads Stripe or writes the order.
