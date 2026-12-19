@@ -10,4 +10,46 @@
     if (allowed[requested]) season = requested;
   } catch (e) {}
   document.documentElement.setAttribute('data-season', season);
+
+  function reducedMotion() {
+    try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; }
+  }
+
+  function bindSnowGlobe() {
+    if (document.documentElement.getAttribute('data-season') !== 'christmas') return;
+    var globe = document.querySelector('[data-snowglobe]');
+    if (!globe) return;
+    var speech = globe.querySelector('.hero-snowglobe__speech');
+    var hero = document.querySelector('.hero');
+    var timer = null;
+
+    globe.addEventListener('click', function () {
+      if (timer) window.clearTimeout(timer);
+      globe.classList.remove('is-shaking');
+      if (hero) hero.classList.remove('is-snowburst');
+      void globe.offsetWidth;
+      if (!reducedMotion()) {
+        globe.classList.add('is-shaking');
+        if (hero) hero.classList.add('is-snowburst');
+      }
+      if (speech) {
+        speech.hidden = false;
+        speech.classList.add('is-visible');
+      }
+      timer = window.setTimeout(function () {
+        globe.classList.remove('is-shaking');
+        if (hero) hero.classList.remove('is-snowburst');
+        if (speech) {
+          speech.classList.remove('is-visible');
+          speech.hidden = true;
+        }
+      }, 3000);
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bindSnowGlobe);
+  } else {
+    bindSnowGlobe();
+  }
 })();
