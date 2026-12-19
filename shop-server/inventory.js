@@ -395,6 +395,75 @@ class Inventory {
       .sort((a, b) => (b.fulfilledAt || 0) - (a.fulfilledAt || 0));
   }
 
+  /**
+   * Persist the back-office shipping-label record on a paid order.
+   * Customer-paid shipping stays on reservation.order.amountShipping.
+   */
+  updateShipping(reservationId, mutator) {
+    return this.lock(() => {
+      const data = this.read();
+      const reservation = data.reservations[reservationId];
+      if (!reservation || reservation.status !== 'fulfilled') {
+        const error = new Error('Order not found.');
+        error.status = 404;
+        throw error;
+      }
+      reservation.shipping = reservation.shipping || { current: null, history: [] };
+      reservation.shipping.history = Array.isArray(reservation.shipping.history) ? reservation.shipping.history : [];
+      const next = mutator(reservation.shipping);
+      if (next) reservation.shipping = next;
+      this.write(data);
+      return reservation;
+    });
+  }
+
+  /**
+   * Atomically claim the right to buy a label. Duplicate clicks see purchasing
+   * or purchased and do not start a second provider transaction.
+   */
+  claimShippingPurchase(reservationId, { rateId, idempotencyKey, purchaseAttemptId, actor, now }) {
+    return this.lock(() => {
+      const data = this.read();
+      const reservation = data.reservations[reservationId];
+      if (!reservation || reservation.status !== 'fulfilled') {
+        const error = new Error('Order not found.');
+        error.status = 404;
+        throw error;
+      }
+      const shipping = reservation.shipping || { current: null, history: [] };
+      const current = shipping.current;
+      if (!current) {
+        const error = new Error('Get live rates and select a rate before buying a label.');
+        error.status = 409;
+        throw error;
+      }
+      if (current.status === 'purchased' && current.transaction_id) return { alreadyPurchased: true };
+      if (current.status === 'purchasing' || current.status === 'uncertain') return { busy: true };
+      if (current.status !== 'quoted' && current.status !== 'failed') {
+        const error = new Error('This order cannot buy a label in its current shipping status.');
+        error.status = 409;
+        throw error;
+      }
+      const at = now || Date.now();
+      current.status = 'purchasing';
+      current.rate_id = rateId;
+      current.idempotency_key = idempotencyKey;
+      current.purchase_attempt_id = purchaseAttemptId;
+      current.error = null;
+      current.error_code = null;
+      current.updated_at = at;
+      current.audit = (current.audit || []).concat([{
+        at,
+        status: 'purchasing',
+        detail: 'purchase claimed',
+        by: actor || undefined,
+      }]).slice(-40);
+      reservation.shipping = shipping;
+      this.write(data);
+      return { claimed: true };
+    });
+  }
+
   /** Merge Stripe-derived order details (customer, address, amounts, fees). */
   setOrder(reservationId, patch) {
     return this.lock(() => {

@@ -71,7 +71,57 @@
           <button type="button" data-print-labels>Print labels for selected</button>
           <button type="button" class="ghost" data-clear-selection>Clear selection</button>
         </div>
-        <p class="hint">Flow: <b>paid</b> → <b>packed</b> → <b>shipped</b> (type a tracking number) or <b>picked up</b>. Select the ship orders you want, then print mailing labels on Avery 5163 stock (4×2 inch, 10 per letter sheet). Print at actual size, not shrink to fit. Printing does not buy postage and does not mark an order shipped. A selection kept from another filter is listed below and is not printed unless you include it. Clear selection clears every order, including hidden ones. If one address does not fit, the whole selection is not printed. This page cannot change a ship-to address. Loading this page never contacts Stripe. An order whose customer details or ship-to address are not fully stored says so and cannot print a label; Refresh from Stripe reads that one order from Stripe after you confirm, and it does not send email or change the status. Cafe pickup orders cannot be selected. Buy postage when you pack, then enter the tracking number. “Back” undoes one step.</p>
+        <p class="hint">Flow: <b>paid</b> → <b>packed</b> → <b>shipped</b> (type a tracking number) or <b>picked up</b>. Select the ship orders you want, then print mailing labels on Avery 5163 stock (4×2 inch, 10 per letter sheet). Print at actual size, not shrink to fit. Printing does not buy postage and does not mark an order shipped. A selection kept from another filter is listed below and is not printed unless you include it. Clear selection clears every order, including hidden ones. If one address does not fit, the whole selection is not printed. This page cannot change a ship-to address. Loading this page never contacts Stripe. An order whose customer details or ship-to address are not fully stored says so and cannot print a label; Refresh from Stripe reads that one order from Stripe after you confirm, and it does not send email or change the status. Cafe pickup orders cannot be selected. Use Postage on a ship order to validate the address, get live rates, buy a carrier label, reprint it, or void it. Customer-paid shipping ($4.95 or free) stays separate from the actual label cost. After a label is bought, enter or confirm the tracking number to mark the order shipped. “Back” undoes one step.</p>
+        <section class="card shipping-panel" data-shipping-panel hidden>
+          <h2>Postage for <span data-shipping-order></span></h2>
+          <p class="hint">Validate the origin and destination, enter the mailer weight and size, get live rates, then pick one rate and buy the label. Buying a label does not mark the order shipped. The $4.95 / free shipping the customer paid is not the carrier label cost.</p>
+          <p data-shipping-costs></p>
+          <p class="small" data-shipping-status></p>
+          <div class="shipping-grid">
+            <label>Name <input data-ship-name></label>
+            <label>Street <input data-ship-line1></label>
+            <label>Street 2 <input data-ship-line2></label>
+            <label>City <input data-ship-city></label>
+            <label>State <input data-ship-state></label>
+            <label>ZIP <input data-ship-zip></label>
+          </div>
+          <p class="small" data-shipping-address-result></p>
+          <div class="shipping-grid">
+            <label>Preset
+              <select data-ship-preset></select>
+            </label>
+            <label>Weight <input data-ship-weight inputmode="decimal"></label>
+            <label>Mass unit
+              <select data-ship-mass>
+                <option value="oz">oz</option>
+                <option value="lb">lb</option>
+              </select>
+            </label>
+            <label>Length <input data-ship-length inputmode="decimal"></label>
+            <label>Width <input data-ship-width inputmode="decimal"></label>
+            <label>Height <input data-ship-height inputmode="decimal"></label>
+            <label>Distance unit
+              <select data-ship-distance>
+                <option value="in">in</option>
+                <option value="cm">cm</option>
+              </select>
+            </label>
+          </div>
+          <div class="actions">
+            <button type="button" data-ship-validate>Validate addresses</button>
+            <button type="button" data-ship-rates>Get rates</button>
+            <button type="button" class="ghost" data-ship-close>Close</button>
+          </div>
+          <div data-ship-rates-list></div>
+          <div class="actions" data-ship-label-actions hidden>
+            <button type="button" data-ship-print>Print / open label</button>
+            <button type="button" class="ghost" data-ship-refresh-label>Refresh label URL</button>
+            <button type="button" class="ghost" data-ship-reconcile>Reconcile purchase</button>
+            <button type="button" class="ghost" data-ship-refund>Void / refund label</button>
+            <button type="button" class="ghost" data-ship-refund-refresh>Refresh refund status</button>
+          </div>
+          <p class="error" data-shipping-error></p>
+        </section>
         <p class="hidden-selection" data-hidden-selection hidden></p>
         <label class="include-hidden" data-include-hidden-label hidden><input type="checkbox" data-include-hidden> Include hidden orders in this print</label>
         <p class="error label-warning" data-label-warning hidden></p>

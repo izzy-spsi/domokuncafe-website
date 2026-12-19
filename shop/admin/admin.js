@@ -215,6 +215,7 @@
     box.appendChild(el('button', { type: 'button', class: 'ghost', text: 'Packing slip', onclick: function () { printSlips([order]); } }));
     if (order.fulfillmentType === 'ship') {
       box.appendChild(el('button', { type: 'button', class: 'ghost', text: 'Mailing label', onclick: function () { printMailingLabels([order]); } }));
+      box.appendChild(el('button', { type: 'button', class: 'ghost', text: 'Postage', onclick: function () { openShipping(order); } }));
     }
     if (!order.detailsLoaded) {
       box.appendChild(el('p', { class: 'small', 'data-missing-details': order.id, text: order.missingMessage || 'Customer details are not stored on this order yet.' }));
@@ -232,9 +233,10 @@
     }
     if (s === 'paid') box.appendChild(el('button', { type: 'button', text: 'Mark packed', onclick: function () { setStatus(order, 'packed'); } }));
     if (s === 'packed' && order.fulfillmentType === 'ship') {
-      var input = el('input', { type: 'text', placeholder: 'USPS tracking number', 'aria-label': 'Tracking number' });
+      var boughtTracking = order.postage && order.postage.trackingNumber;
+      var input = el('input', { type: 'text', placeholder: 'USPS tracking number', 'aria-label': 'Tracking number', value: boughtTracking || '' });
       box.appendChild(input);
-      box.appendChild(el('button', { type: 'button', text: 'Mark shipped', onclick: function () { setStatus(order, 'shipped', { trackingNumber: input.value, carrier: 'USPS' }); } }));
+      box.appendChild(el('button', { type: 'button', text: 'Mark shipped', onclick: function () { setStatus(order, 'shipped', { trackingNumber: input.value, carrier: (order.postage && order.postage.carrier) || 'USPS' }); } }));
     }
     if (s === 'packed' && order.fulfillmentType === 'pickup') {
       box.appendChild(el('button', { type: 'button', text: 'Mark picked up', onclick: function () {
@@ -371,6 +373,14 @@
     list.forEach(function (order) {
       var items = order.lines.map(function (l) { return l.qty + ' × ' + l.product.split(' — ').pop(); }).join(', ');
       var tracking = order.trackingNumber ? el('div', { class: 'small', text: 'Tracking ' + order.trackingNumber }) : null;
+      var postage = order.postage && order.postage.status
+        ? el('div', { class: 'small', text: 'Label ' + order.postage.status
+          + (order.postage.actualLabelCostCents != null ? ' · cost ' + money(order.postage.actualLabelCostCents) : '')
+          + (order.postage.customerShippingCents != null ? ' · customer paid ' + money(order.postage.customerShippingCents) : '')
+          + (order.postage.mode === 'test' ? ' · test' : '') })
+        : (order.fulfillmentType === 'ship' && order.postage && order.postage.customerShippingCents != null
+          ? el('div', { class: 'small', text: 'Customer shipping ' + money(order.postage.customerShippingCents) })
+          : null);
       body.appendChild(el('tr', {}, [
         el('td', {}, [selectBox(order)]),
         el('td', {}, [el('strong', { text: shortId(order.id) }), el('div', { class: 'small', text: order.id })]),
@@ -379,7 +389,7 @@
         el('td', { text: items }),
         el('td', { text: order.fulfillmentType === 'pickup' ? 'Cafe pickup' : 'Ship' }),
         el('td', {}, [el('div', { text: money(order.gross) }), el('div', { class: 'small', text: 'tax ' + money(order.tax) }), order.refunded ? el('div', { class: 'small', text: 'REFUNDED ' + money(order.refunded) }) : null, order.livemode ? null : el('div', { class: 'small', text: 'test mode' })]),
-        el('td', {}, [el('span', { class: 'pill ' + order.fulfillmentStatus, text: label(order.fulfillmentStatus) }), tracking, actorLine(order)]),
+        el('td', {}, [el('span', { class: 'pill ' + order.fulfillmentStatus, text: label(order.fulfillmentStatus) }), tracking, postage, actorLine(order)]),
         el('td', {}, [actionsFor(order)]),
       ]));
     });
@@ -717,6 +727,178 @@
       $('[data-password-error]').textContent = error.message;
     });
   });
+
+  // ---- shipping labels (carrier postage; separate from customer-paid shipping) ----
+  var shippingOrderId = null;
+
+  function shippingPanel() { return $('[data-shipping-panel]'); }
+
+  function shippingError(message) {
+    var node = $('[data-shipping-error]');
+    if (node) node.textContent = message || '';
+  }
+
+  function destinationBody() {
+    return {
+      address: {
+        name: $('[data-ship-name]').value,
+        line1: $('[data-ship-line1]').value,
+        line2: $('[data-ship-line2]').value,
+        city: $('[data-ship-city]').value,
+        state: $('[data-ship-state]').value,
+        postalCode: $('[data-ship-zip]').value,
+        country: 'US',
+      },
+    };
+  }
+
+  function parcelBody() {
+    return {
+      parcel: {
+        weight: $('[data-ship-weight]').value,
+        mass_unit: $('[data-ship-mass]').value,
+        length: $('[data-ship-length]').value,
+        width: $('[data-ship-width]').value,
+        height: $('[data-ship-height]').value,
+        distance_unit: $('[data-ship-distance]').value,
+      },
+    };
+  }
+
+  function fillParcel(parcel) {
+    if (!parcel) return;
+    $('[data-ship-weight]').value = parcel.weight || '';
+    $('[data-ship-mass]').value = parcel.mass_unit || 'oz';
+    $('[data-ship-length]').value = parcel.length || '';
+    $('[data-ship-width]').value = parcel.width || '';
+    $('[data-ship-height]').value = parcel.height || '';
+    $('[data-ship-distance]').value = parcel.distance_unit || 'in';
+  }
+
+  function renderShipping(view) {
+    var shipment = view.shipment || {};
+    $('[data-shipping-costs]').textContent = 'Customer shipping paid: ' + money(view.customerShippingCents)
+      + ' · Actual label cost: ' + money(view.actualLabelCostCents)
+      + (shipment.mode ? ' · ' + shipment.mode + ' mode' : '');
+    $('[data-shipping-status]').textContent = shipment.status
+      ? ('Status: ' + shipment.status
+        + (shipment.carrier ? ' · ' + shipment.carrier : '')
+        + (shipment.service ? ' ' + shipment.service : '')
+        + (shipment.tracking_number ? ' · ' + shipment.tracking_number : '')
+        + (shipment.error ? ' · ' + shipment.error : ''))
+      : 'No carrier label on this order yet.';
+    var dest = shipment.address_to || {};
+    if (dest.street1) {
+      $('[data-ship-name]').value = dest.name || $('[data-ship-name]').value;
+      $('[data-ship-line1]').value = dest.street1 || '';
+      $('[data-ship-line2]').value = dest.street2 || '';
+      $('[data-ship-city]').value = dest.city || '';
+      $('[data-ship-state]').value = dest.state || '';
+      $('[data-ship-zip]').value = dest.zip || '';
+    }
+    if (shipment.parcel) fillParcel(shipment.parcel);
+    var validation = shipment.address_to_validation;
+    $('[data-shipping-address-result]').textContent = validation
+      ? ((validation.valid ? 'Destination valid' : 'Destination invalid')
+        + (validation.normalized && validation.normalized.street1 ? ' · ' + [validation.normalized.street1, validation.normalized.city, validation.normalized.state, validation.normalized.zip].filter(Boolean).join(', ') : '')
+        + ((validation.messages || []).map(function (item) { return item.text; }).filter(Boolean).join(' ')))
+      : '';
+    var presets = $('[data-ship-preset]');
+    if (view.config && view.config.presets && !presets.options.length) {
+      view.config.presets.forEach(function (preset) {
+        presets.appendChild(el('option', { value: preset.id, text: preset.label }));
+      });
+    }
+    var list = $('[data-ship-rates-list]');
+    list.textContent = '';
+    (shipment.rates || []).forEach(function (rate) {
+      var row = el('div', { class: 'rate-row' }, [
+        el('div', {}, [
+          el('strong', { text: (rate.provider || '') + ' ' + (rate.service || '') }),
+          el('span', { class: 'small', text: money(rate.amount_cents) + (rate.estimated_days != null ? ' · ' + rate.estimated_days + ' day' + (rate.estimated_days === 1 ? '' : 's') : '') + (rate.duration_terms ? ' · ' + rate.duration_terms : '') }),
+        ]),
+        el('button', {
+          type: 'button',
+          text: 'Buy this rate',
+          onclick: function () { buyRate(rate.object_id); },
+        }),
+      ]);
+      list.appendChild(row);
+    });
+    $('[data-ship-label-actions]').hidden = !(shipment.status === 'purchased' || shipment.status === 'uncertain' || shipment.status === 'refund_queued' || shipment.status === 'purchasing' || shipment.label_url);
+  }
+
+  function openShipping(order) {
+    shippingOrderId = order.id;
+    shippingError('');
+    $('[data-shipping-order]').textContent = shortId(order.id);
+    var address = order.shippingAddress || {};
+    $('[data-ship-name]').value = address.name || order.customerName || '';
+    $('[data-ship-line1]').value = address.line1 || '';
+    $('[data-ship-line2]').value = address.line2 || '';
+    $('[data-ship-city]').value = address.city || '';
+    $('[data-ship-state]').value = address.state || '';
+    $('[data-ship-zip]').value = address.postalCode || '';
+    shippingPanel().hidden = false;
+    api('/api/admin/orders/' + encodeURIComponent(order.id) + '/shipping').then(function (view) {
+      fillParcel(view.defaultParcel || (view.shipment && view.shipment.parcel));
+      renderShipping(view);
+    }).catch(function (error) { shippingError(error.message); });
+  }
+
+  function shippingPost(path, body) {
+    shippingError('');
+    return api('/api/admin/orders/' + encodeURIComponent(shippingOrderId) + path, { method: 'POST', body: body || {} })
+      .then(function (view) {
+        renderShipping(view);
+        return loadOrders().then(function () { return view; });
+      })
+      .catch(function (error) {
+        shippingError(error.message);
+        return api('/api/admin/orders/' + encodeURIComponent(shippingOrderId) + '/shipping').then(renderShipping).catch(function () {});
+      });
+  }
+
+  function buyRate(rateId) {
+    if (!confirm('Buy this shipping label? This charges the Shippo account. Customer-paid shipping is not changed.')) return;
+    shippingPost('/shipping/purchase', { rateId: rateId });
+  }
+
+  $('[data-ship-close]').addEventListener('click', function () {
+    shippingPanel().hidden = true;
+    shippingOrderId = null;
+  });
+  $('[data-ship-validate]').addEventListener('click', function () {
+    shippingPost('/shipping/validate', destinationBody());
+  });
+  $('[data-ship-rates]').addEventListener('click', function () {
+    shippingPost('/shipping/rates', Object.assign(destinationBody(), parcelBody()));
+  });
+  $('[data-ship-preset]').addEventListener('change', function (event) {
+    api('/api/admin/orders/' + encodeURIComponent(shippingOrderId) + '/shipping').then(function (view) {
+      var preset = ((view.config && view.config.presets) || []).find(function (item) { return item.id === event.target.value; });
+      if (preset) fillParcel(preset);
+    }).catch(function (error) { shippingError(error.message); });
+  });
+  $('[data-ship-print]').addEventListener('click', function () {
+    api('/api/admin/orders/' + encodeURIComponent(shippingOrderId) + '/shipping').then(function (view) {
+      var shipment = view.shipment || {};
+      if (shipment.label_url_expired) {
+        return shippingPost('/shipping/label', {}).then(function (fresh) {
+          if (fresh && fresh.shipment && fresh.shipment.label_url) window.open(fresh.shipment.label_url, '_blank', 'noopener');
+        });
+      }
+      if (shipment.label_url) window.open(shipment.label_url, '_blank', 'noopener');
+      else shippingError('No label URL is stored yet.');
+    }).catch(function (error) { shippingError(error.message); });
+  });
+  $('[data-ship-refresh-label]').addEventListener('click', function () { shippingPost('/shipping/label', {}); });
+  $('[data-ship-reconcile]').addEventListener('click', function () { shippingPost('/shipping/reconcile', {}); });
+  $('[data-ship-refund]').addEventListener('click', function () {
+    if (!confirm('Void or refund this unused label? Shippo no longer auto-refunds unused USPS labels.')) return;
+    shippingPost('/shipping/refund', {});
+  });
+  $('[data-ship-refund-refresh]').addEventListener('click', function () { shippingPost('/shipping/refund/refresh', {}); });
 
   if (token()) signedIn(); else signOut();
 })();
