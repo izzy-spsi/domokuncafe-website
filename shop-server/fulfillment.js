@@ -126,6 +126,21 @@ function isPickup(reservation) {
   return Boolean(reservation && reservation.location === 'cafe');
 }
 
+/**
+ * Buyer and shop mail treats these stored states as the shipped or picked-up
+ * moment. Handoff and in transit are the shipped step. A cafe order marked
+ * delivered is picked up. A ship order marked delivered stays a shipped order.
+ */
+function fulfillmentEmailKind(reservation) {
+  const status = storedStatus(reservation);
+  if (isPickup(reservation)) {
+    if (status === 'picked_up' || status === 'delivered') return 'picked_up';
+    return null;
+  }
+  if (status === 'shipped' || status === 'handed_off' || status === 'in_transit' || status === 'delivered') return 'shipped';
+  return null;
+}
+
 function allowedForward(reservation) {
   const table = isPickup(reservation) ? PICKUP_FORWARD : SHIP_FORWARD;
   return table[canonicalState(reservation)] || [];
@@ -316,6 +331,7 @@ module.exports = {
   canonicalState,
   legacyStatus,
   isPickup,
+  fulfillmentEmailKind,
   allowedForward,
   canTransition,
   verificationOf,

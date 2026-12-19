@@ -40,6 +40,9 @@ Secrets come only from the environment. Copy `.env.example` to `.env` for local 
 | `NOTIFY_PATH` | on Railway | Sold-out emails. Local default: `shop-server/data/notify.json`. On Railway: `/data/notify.json`. |
 | `USERS_PATH` | on Railway | Admin and staff accounts, session hashes, and the audit log. Local default: `users.json` beside the inventory file. On Railway: `/data/users.json`. Passwords and passcodes are scrypt hashes. |
 | `ADMIN_TOKEN` | yes, for admin | 24+ characters. Break-glass bearer token. It still opens the admin API, and it is the only way to create or reset the first admin account (`POST /api/admin/users/bootstrap`). Without it every `/api/admin` route answers 503. |
+| `RESEND_API_KEY` | for order email | Resend API key. Paid, shipped, and picked-up emails are skipped when it is unset. A missing key or a Resend error is logged and does not undo the order or the fulfillment status. |
+| `ORDER_EMAIL_FROM` | no | From address on those emails. Default `Domo Cafe <onboarding@resend.dev>` until a Domo Cafe domain is verified in Resend. |
+| `ORDER_ALERT_TO` | no | Shop inbox for the new-order, shipped, and picked-up alerts. Default `managers@domokuncafe.com`. |
 | `PORT` | no | Default `3710`. Railway sets this. |
 | `SERVE_STATIC` | local only | `true` serves the repo (the cafe site plus `/shop`) from this process. Leave unset on the API-only Railway service. |
 | `ALLOW_CHECKOUT_PREVIEW` | no | `true` enables `/shop/success/?session_id=cs_test_preview` as a sample paid order. Keep `false` in production. |
@@ -146,6 +149,8 @@ Two roles sign in at `/shop/admin/`.
 
 - **Admin** uses a `domokuncafe.com` email and a password of at least 12 characters. An admin can do every existing admin action (orders, fulfillment, Stripe refresh, mailing labels, inventory, export) and can add or reset accounts.
 - **Staff** uses a username (first initial + last name, such as `jsmith`, case-insensitive) and a numeric passcode of 4 to 6 digits (the Toast PIN). Staff can work daily queues, verify SKUs, enter scale weight, print packing slips, buy or reprint 4×6 labels, record handoff notes, and move orders through the fulfillment states. Staff cannot cancel, refund an order, edit order details, void a carrier label, override verification, change inventory, export, or manage users. Those routes answer 403. The full matrix is in `README-shipping.md`.
+
+Marking an order shipped or picked up emails the buyer from `ORDER_EMAIL_FROM` and alerts `ORDER_ALERT_TO`. That includes the legacy shipped and picked-up statuses, plus handoff or in transit for a ship order and delivered for a cafe pickup. Mail is sent once when the order enters that shipped or picked-up step. Saving again, moving from handoff to in transit, stepping back, or Refresh from Stripe does not send that mail again. Stepping back and then shipping or picking up again is a new transition, so it sends again. If Resend is unset or returns an error, the new status still saves.
 
 Sessions last 8 hours for an admin and 12 hours for staff. The browser keeps a bearer token for the tab. The server also sets an HttpOnly, SameSite=Strict cookie (`Secure` on HTTPS). Five failed sign-in attempts on one account, or from one IP, lock that account or IP for 15 minutes.
 

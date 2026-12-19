@@ -26,6 +26,11 @@
  * details, print a mailing label, work the fulfillment queues, verify SKUs,
  * buy or reprint a 4×6 carrier label, and move fulfillment forward. Admin-only
  * actions (users, stock, export, void/refund labels, overrides) answer 403.
+ *
+ * Marking an order shipped or picked up, including handoff, in transit, and
+ * pickup delivered, asks notifyFulfillment to email the buyer and the shop.
+ * Mail never decides the status result: a missing Resend key or a Resend error
+ * is logged and the status response still succeeds.
  */
 
 const crypto = require('crypto');
@@ -191,7 +196,7 @@ function shippingError(res, error) {
   res.status(status).json(payload);
 }
 
-function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, exportRow, users, shipping, presets }) {
+function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, exportRow, users, notifyFulfillment, shipping, presets }) {
   const router = express.Router();
 
   router.use((req, res, next) => {
@@ -345,6 +350,15 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
       next(error);
     }
   });
+
+  async function emailFulfillment(reservationId) {
+    if (!notifyFulfillment) return;
+    try {
+      await notifyFulfillment(reservationId);
+    } catch (error) {
+      console.error('Fulfillment email failed', reservationId, error.message);
+    }
+  }
 
   function requireShipping(req, res) {
     if (!shipping) {
@@ -717,6 +731,7 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
         }));
         return fulfillment;
       });
+      await emailFulfillment(updated.id);
       if (users) {
         await users.audit({
           userId: req.actor.id,
@@ -776,6 +791,7 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
         }));
         return fulfillment;
       });
+      await emailFulfillment(updated.id);
       res.json(adminView(updated, exportRow, Boolean(stripe)));
     } catch (error) {
       next(error);
@@ -821,6 +837,7 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
           }));
           return fulfillment;
         });
+        await emailFulfillment(updated.id);
         results.push(adminView(updated, exportRow, Boolean(stripe)));
       }
       res.json({ handedOff: results.length, orders: results });
@@ -921,6 +938,13 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
         note: body.note,
         by: actorLabel(req.actor),
       });
+      if (notifyFulfillment) {
+        try {
+          await notifyFulfillment(reservation.id);
+        } catch (error) {
+          console.error('Fulfillment email failed', reservation.id, error.message);
+        }
+      }
       if (users) {
         await users.audit({
           userId: req.actor.id,
