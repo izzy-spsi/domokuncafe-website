@@ -1,8 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-season="christmas">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="/assets/holiday/festive-layer.js"></script>
+  <link rel="stylesheet" href="/assets/holiday/festive-layer.css">
   <!-- Google tag (gtag.js) G-MYQJZDB2MR — shared include; live site only -->
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-MYQJZDB2MR"></script>
   <script src="/ga4.js"></script>
@@ -740,6 +742,16 @@
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="holiday-strip" data-holiday-strip role="region" aria-label="Holiday at Domo Cafe">
+    <div class="container holiday-strip__inner">
+      <img class="holiday-strip__icon" src="/assets/holiday/domo-santa-head-icon.png" alt="" width="267" height="415" aria-hidden="true">
+      <p class="holiday-strip__copy">Holiday at Domo Cafe</p>
+      <nav class="holiday-strip__links" aria-label="Holiday links">
+        <a class="holiday-strip__bday" href="#birthday-breakfast">Domo's Birthday Breakfast (Dec 22)</a>
+        <a href="https://shop.domokuncafe.com/shop/">Online Merch Shop</a>
+      </nav>
+    </div>
+  </div>
   <header class="site-header">
     <a class="brand" href="#top" aria-label="Domo Cafe home"><img src="domo-cafe-logo-transparent.png" alt="Domo Cafe"></a>
     <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open menu">☰</button>
@@ -769,7 +781,7 @@
     </div>
     <div class="bday-promos" data-bday-promo>
       <div class="container bday-promos__grid">
-        <div class="bday-banner bday-banner--open" role="region" aria-label="Domo's Birthday Breakfast">
+        <div class="bday-banner bday-banner--open" id="birthday-breakfast" role="region" aria-label="Domo's Birthday Breakfast">
           <div class="bday-banner__inner">
             <a class="bday-banner__artlink" href="https://toast.app/r/domo-cafe-8340-la-palma-avenue/events/domo-s-birthday-breakfast" target="_blank" rel="noopener">
               <img class="bday-banner__art bday-banner__art--wide" src="/assets/events/domo-birthday-breakfast.jpg" alt="Domo's Birthday Breakfast flyer">
@@ -849,6 +861,8 @@
         <div class="hero__slide"><img src="assets/sydney/hero/hero-1.png" alt="Domo Cafe entrance doors painted with Domo's face"></div>
         <div class="hero__shade"></div>
       </div>
+      <div class="hero-snow" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+      <img class="hero-snowglobe" src="/assets/holiday/domo-santa-hat-snowglobe.png" alt="Merry X'mas snow globe with Domo in a Santa hat" width="792" height="914">
       <div class="container hero__content">
         <div class="hero__copy">
           <div class="hero__kicker">Buena Park's character cafe</div>
@@ -976,7 +990,7 @@
       </div>
     </section>
 
-    <section class="section visit" id="visit" aria-labelledby="visit-heading"><div class="container visit-grid"><div><div class="eyebrow" style="color:#FFD98B">Come hang out</div><h2 id="visit-heading">Your table<br>is waiting.</h2><p>Find us in Buena Park for a meal, a mood, and a little Domo magic. Walk-ins are welcome.</p><div class="visit__actions"><a class="button" href="https://tables.toasttab.com/restaurants/48703a4e-b67b-4229-92a8-8dddd4775b18/findTime" target="_blank" rel="noopener noreferrer">Reserve a Table <span class="sr-only">on Toast. Books a future time.</span><span aria-hidden="true">↗</span></a><a class="button button--light" href="https://tables.toasttab.com/restaurants/48703a4e-b67b-4229-92a8-8dddd4775b18/joinWaitlist" target="_blank" rel="noopener noreferrer">Join Waitlist <span class="sr-only">on Toast. Adds you to today's line. This does not reserve a table.</span><span aria-hidden="true">↗</span></a><a class="button button--light" href="https://maps.google.com/?q=8340+La+Palma+Ave,+Buena+Park,+CA+90620" target="_blank" rel="noopener">Get directions <span aria-hidden="true">↗</span></a></div><p class="visit__waitlist-note">Reserve a Table books a future time. Join Waitlist adds you to today's line and does not reserve a table. Walk-ins are welcome. <a href="/reservations/">Reservation details</a> · <a href="/waitlist/">Waitlist details</a></p></div><div class="visit__card"><h3>Plan your visit</h3><p><strong>8340 La Palma Ave</strong><br>Buena Park, CA 90620</p><ul class="hours"><li><span>Monday – Friday</span><strong>11am – 8pm</strong></li><li><span>Saturday – Sunday</span><strong>10am – 9pm</strong></li></ul><div class="holiday-hours" data-holiday-hours><h4 class="holiday-hours__title" id="holiday-hours-heading">Holiday hours</h4><ul class="hours" aria-labelledby="holiday-hours-heading"><li data-holiday="2026-11-26"><span>Thu, Nov 26 · Thanksgiving</span><strong>Closed</strong></li><li data-holiday="2026-12-24"><span>Thu, Dec 24 · Christmas Eve</span><strong>11am – 5pm</strong></li><li data-holiday="2026-12-25"><span>Fri, Dec 25 · Christmas Day</span><strong>Closed</strong></li><li data-holiday="2026-12-31"><span>Thu, Dec 31 · New Year's Eve</span><strong>11am – 5pm</strong></li><li data-holiday="2027-01-01"><span>Fri, Jan 1 · New Year's Day</span><strong>Regular hours</strong></li></ul></div><div class="visit__contacts"><a href="tel:+14153603666">415-360-DOMO (3666)</a><a href="mailto:info@domokuncafe.com">info@domokuncafe.com</a></div><p style="margin-bottom:0"><small>Hours may vary on holidays. Follow <a href="https://www.instagram.com/domokuncafe" target="_blank" rel="noopener">@domokuncafe</a> for updates.</small></p></div></div></section>
+    <section class="section visit" id="visit" aria-labelledby="visit-heading"><div class="container visit-grid"><div><div class="eyebrow" style="color:#FFD98B">Come hang out</div><h2 id="visit-heading">Your table<br>is waiting.</h2><p>Find us in Buena Park for a meal, a mood, and a little Domo magic. Walk-ins are welcome.</p><div class="visit__actions"><a class="button" href="https://tables.toasttab.com/restaurants/48703a4e-b67b-4229-92a8-8dddd4775b18/findTime" target="_blank" rel="noopener noreferrer">Reserve a Table <span class="sr-only">on Toast. Books a future time.</span><span aria-hidden="true">↗</span></a><a class="button button--light" href="https://tables.toasttab.com/restaurants/48703a4e-b67b-4229-92a8-8dddd4775b18/joinWaitlist" target="_blank" rel="noopener noreferrer">Join Waitlist <span class="sr-only">on Toast. Adds you to today's line. This does not reserve a table.</span><span aria-hidden="true">↗</span></a><a class="button button--light" href="https://maps.google.com/?q=8340+La+Palma+Ave,+Buena+Park,+CA+90620" target="_blank" rel="noopener">Get directions <span aria-hidden="true">↗</span></a></div><p class="visit__waitlist-note">Reserve a Table books a future time. Join Waitlist adds you to today's line and does not reserve a table. Walk-ins are welcome. <a href="/reservations/">Reservation details</a> · <a href="/waitlist/">Waitlist details</a></p></div><div class="visit__card-wrap"><img class="holiday-scarf" src="/assets/holiday/domo-scarf.png" alt="Domo wearing a red winter scarf" width="302" height="384"><div class="visit__card"><h3>Plan your visit</h3><p><strong>8340 La Palma Ave</strong><br>Buena Park, CA 90620</p><ul class="hours"><li><span>Monday – Friday</span><strong>11am – 8pm</strong></li><li><span>Saturday – Sunday</span><strong>10am – 9pm</strong></li></ul><div class="holiday-hours" data-holiday-hours><p class="holiday-winter-mark">Winter hours</p><h4 class="holiday-hours__title" id="holiday-hours-heading">Holiday hours</h4><ul class="hours" aria-labelledby="holiday-hours-heading"><li data-holiday="2026-11-26"><span>Thu, Nov 26 · Thanksgiving</span><strong>Closed</strong></li><li data-holiday="2026-12-24"><span>Thu, Dec 24 · Christmas Eve</span><strong>11am – 5pm</strong></li><li data-holiday="2026-12-25"><span>Fri, Dec 25 · Christmas Day</span><strong>Closed</strong></li><li data-holiday="2026-12-31"><span>Thu, Dec 31 · New Year's Eve</span><strong>11am – 5pm</strong></li><li data-holiday="2027-01-01"><span>Fri, Jan 1 · New Year's Day</span><strong>Regular hours</strong></li></ul></div><div class="visit__contacts"><a href="tel:+14153603666">415-360-DOMO (3666)</a><a href="mailto:info@domokuncafe.com">info@domokuncafe.com</a></div><p style="margin-bottom:0"><small>Hours may vary on holidays. Follow <a href="https://www.instagram.com/domokuncafe" target="_blank" rel="noopener">@domokuncafe</a> for updates.</small></p></div></div></div></section>
 
     <section class="section section--white" id="events" aria-labelledby="events-heading"><div class="container"><div class="section-heading"><div><div class="eyebrow">Make it a thing</div><h2 id="events-heading">Good times,<br>on the calendar.</h2></div><p>Community nights and seasonal surprises are still taking shape. Spooky Dinner with Domo is already ticketed for Halloween night.</p></div><div class="events-grid"><article class="event-card"><div class="icon" aria-hidden="true"><img src="assets/sydney/values/domo-hug.png" alt="Domo characters hugging"></div><h3>Domo Community Tuesdays</h3><p>Local schools, teams, and nonprofits raise funds at Domo. Separate from Domo Hour. <strong style="color:var(--red)">Coming soon.</strong></p></article><article class="event-card"><div class="icon" aria-hidden="true"><img src="assets/sydney/menu/domo-yaki.png" alt="Domo Cafe stuffed pancakes"></div><h3>Seasonal drops</h3><p>Limited-time menu moments are on the way.</p></article><article class="event-card"><div class="icon" aria-hidden="true"><img src="assets/sydney/values/domo-character.png" alt="Domo character portrait"></div><h3>Character moments</h3><p>Spooky Dinner with Domo is Saturday, October 31, 7:30–9:00 PM Pacific, from $50. Private tickets only — every guest needs a ticket. <a href="https://toast.app/r/domo-cafe-8340-la-palma-avenue/events/dine-with-domo?deeplink=true" target="_blank" rel="noopener" style="color:var(--red);font-weight:700">Get tickets →</a></p></article></div></div></section>
 
