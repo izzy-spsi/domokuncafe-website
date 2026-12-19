@@ -20,6 +20,7 @@ const { snapshotFromSession, financialsFromPaymentIntent, exportRow } = require(
 const { createAdminRouter } = require('./admin');
 const { fulfillmentEmailKind } = require('./fulfillment');
 const { Users } = require('./users');
+const { createReadonlyAccess } = require('./readonly-api');
 const { loadShippingConfig, publicShippingConfig } = require('./shipping/config');
 const { createShippingProvider } = require('./shipping/provider');
 const { createShippingService } = require('./shipping/service');
@@ -151,6 +152,9 @@ function createApp(options = {}) {
     ? options.stripe
     : (process.env.STRIPE_SECRET_KEY ? require('stripe')(process.env.STRIPE_SECRET_KEY) : null);
   const adminToken = options.adminToken != null ? options.adminToken : (process.env.ADMIN_TOKEN || '');
+  const readonlyApiKey = options.readonlyApiKey != null
+    ? options.readonlyApiKey
+    : (process.env.SHOP_READONLY_API_KEY || '');
   const orderEmailFrom = options.orderEmailFrom != null
     ? options.orderEmailFrom
     : (process.env.ORDER_EMAIL_FROM || 'Domo Cafe <onboarding@resend.dev>');
@@ -211,8 +215,9 @@ function createApp(options = {}) {
     if (origin && originAllowed(origin, publicSiteUrl)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
-      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,DELETE,OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Mcp-Session-Id, MCP-Protocol-Version');
+      res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id');
     }
     if (req.method === 'OPTIONS') return res.sendStatus(204);
     next();
@@ -313,6 +318,15 @@ function createApp(options = {}) {
   });
 
   app.use(express.json({ limit: '32kb' }));
+
+  const readonly = createReadonlyAccess({
+    apiKey: readonlyApiKey,
+    inventory,
+    publicSiteUrl,
+    rateLimit: options.readonlyRateLimit,
+  });
+  app.use('/api/ro', readonly.restRouter);
+  app.use('/mcp', readonly.mcpRouter);
 
   const presets = options.presets || new PackagePresets(
     options.presetsPath
@@ -863,6 +877,9 @@ function main() {
   if (process.env.INVENTORY_CONFIRMED_AFTER) {
     const valid = !Number.isNaN(Date.parse(process.env.INVENTORY_CONFIRMED_AFTER));
     console.log('Recount cutoff INVENTORY_CONFIRMED_AFTER is ' + (valid ? 'set' : 'INVALID (nothing counts as confirmed)') + '.');
+  }
+  if (!String(process.env.SHOP_READONLY_API_KEY || '').trim()) {
+    console.log('Read-only shop API is off: set SHOP_READONLY_API_KEY to enable /api/ro and /mcp.');
   }
   const port = Number(process.env.PORT || 3710);
   const { app, sweep } = createApp();

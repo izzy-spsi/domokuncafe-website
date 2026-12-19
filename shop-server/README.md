@@ -40,6 +40,7 @@ Secrets come only from the environment. Copy `.env.example` to `.env` for local 
 | `NOTIFY_PATH` | on Railway | Sold-out emails. Local default: `shop-server/data/notify.json`. On Railway: `/data/notify.json`. |
 | `USERS_PATH` | on Railway | Admin and staff accounts, session hashes, and the audit log. Local default: `users.json` beside the inventory file. On Railway: `/data/users.json`. Passwords and passcodes are scrypt hashes. |
 | `ADMIN_TOKEN` | yes, for admin | 24+ characters. Break-glass bearer token. It still opens the admin API, and it is the only way to create or reset the first admin account (`POST /api/admin/users/bootstrap`). Without it every `/api/admin` route answers 503. |
+| `SHOP_READONLY_API_KEY` | yes, for agents | Bearer token for the read-only REST API (`/api/ro/*`) and MCP (`/mcp`). Unset or empty: those routes answer 503. See `README-readonly-mcp.md`. |
 | `RESEND_API_KEY` | for order email | Resend API key. Paid, shipped, and picked-up emails are skipped when it is unset. A missing key or a Resend error is logged and does not undo the order or the fulfillment status. |
 | `ORDER_EMAIL_FROM` | no | From address on those emails. Default `Domo Cafe <onboarding@resend.dev>` until a Domo Cafe domain is verified in Resend. |
 | `ORDER_ALERT_TO` | no | Shop inbox for the new-order, shipped, and picked-up alerts. Default `managers@domokuncafe.com`. |
@@ -124,6 +125,8 @@ Wallets: enable Apple Pay, Google Pay, and Link in the Stripe Dashboard (test mo
 | `GET` | `/api/checkout/session?session_id=` | Receipt details for the success page. |
 | `POST` | `/api/notify` | Saves an email when that variant’s total is 0. |
 | `POST` | `/api/webhook` | Stripe events. Raw body, signed. |
+| `GET` | `/api/ro/*` | Read-only shop data for agents. Requires `Authorization: Bearer <SHOP_READONLY_API_KEY>`. |
+| `POST` | `/mcp` | Streamable HTTP MCP for the same read-only shop data. Same bearer token. |
 
 Notify-me addresses are only in the notify file. Nothing sends mail yet. Read the file on the volume when you are ready to write those people.
 
