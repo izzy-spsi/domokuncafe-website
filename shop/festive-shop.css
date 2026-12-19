@@ -1,0 +1,424 @@
+/* Shop festive layer. Gated by html[data-season]. Off restores the normal shop. */
+:root {
+  --pine: #1F4D3A;
+}
+
+.shop-lights,
+.shop-santa-suit,
+.shop-snowglobe,
+.shop-snow,
+.shop-snowburst,
+.shop-jumping,
+.shop-sleigh-track,
+.shop-gift-badge,
+.shop-holiday-accent,
+.shop-scarf,
+.shop-winter-mark,
+.shop-season-badge,
+.shop-success-celebrate,
+.viewer-festive-lights {
+  display: none;
+}
+
+.shop-page .site-header { overflow: visible; }
+.shop-page .site-nav.is-open { z-index: 8; }
+
+/* Twinkling vintage string lights across the shop header */
+html[data-season="christmas"] .shop-lights {
+  display: block;
+  height: 42px;
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  top: calc(100% - 10px);
+  z-index: 4;
+}
+html[data-season="christmas"] .shop-page--policy .shop-lights,
+html[data-season="christmas"] body[data-shop-page="policy"] .shop-lights {
+  height: 32px;
+  top: calc(100% - 8px);
+}
+.shop-lights__svg {
+  display: block;
+  filter: drop-shadow(0 0 6px rgba(255, 209, 102, .28));
+  height: 100%;
+  overflow: visible;
+  width: 100%;
+}
+.shop-lights__bulb {
+  animation: shop-holiday-twinkle 2.8s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes shop-holiday-twinkle {
+  0%, 100% { opacity: .72; }
+  50% { opacity: 1; }
+}
+
+html[data-season="christmas"] .shop-kicker {
+  padding-top: 1.35rem;
+}
+
+/* Catalog hero: Santa Domo + tap-to-shake snow globe */
+.shop-festive-hero { position: relative; }
+html[data-season="christmas"] .shop-festive-hero .shop-santa-suit {
+  display: block;
+  height: auto;
+  left: max(.4rem, calc((100% - 1180px) / 2 - .2rem));
+  pointer-events: none;
+  position: absolute;
+  top: 1.1rem;
+  width: 108px;
+  z-index: 2;
+}
+html[data-season="christmas"] .shop-festive-hero .container {
+  padding-left: 7.4rem;
+  padding-right: 8.6rem;
+}
+html[data-season="christmas"] .shop-snowglobe {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  display: block;
+  filter: drop-shadow(0 10px 18px rgba(74, 37, 13, .18));
+  height: auto;
+  padding: 0;
+  pointer-events: auto;
+  position: absolute;
+  right: max(.8rem, calc((100% - 1180px) / 2));
+  top: 1.15rem;
+  width: min(148px, 16vw);
+  z-index: 3;
+}
+.shop-snowglobe__art {
+  display: block;
+  height: auto;
+  width: 100%;
+}
+.shop-snowglobe__hint {
+  background: rgba(31, 77, 58, .88);
+  border-radius: 999px;
+  color: #F5EDD8;
+  display: block;
+  font: 700 .68rem/1.2 "DM Sans", system-ui, sans-serif;
+  left: 50%;
+  margin-top: .2rem;
+  padding: .18rem .5rem;
+  position: absolute;
+  top: 100%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.shop-snowglobe__speech {
+  background: #FFF8E7;
+  border: 2px solid #1F4D3A;
+  border-radius: 1rem 1rem .35rem 1rem;
+  color: #1F4D3A;
+  font: 700 1.05rem/1 "Darumadrop One", "Trebuchet MS", cursive;
+  opacity: 0;
+  padding: .35rem .7rem .4rem;
+  pointer-events: none;
+  position: absolute;
+  right: calc(100% + .35rem);
+  top: 12%;
+  transition: opacity .25s ease;
+  white-space: nowrap;
+}
+.shop-snowglobe__speech.is-visible { opacity: 1; }
+.shop-snowglobe.is-shaking .shop-snowglobe__art {
+  animation: shop-globe-shake 3s ease-in-out;
+  transform-origin: 50% 80%;
+}
+@keyframes shop-globe-shake {
+  0%, 100% { transform: rotate(0deg); }
+  12% { transform: rotate(-7deg); }
+  24% { transform: rotate(6deg); }
+  36% { transform: rotate(-5deg); }
+  48% { transform: rotate(4deg); }
+  60% { transform: rotate(-3deg); }
+  72% { transform: rotate(2deg); }
+  84% { transform: rotate(-1deg); }
+}
+
+html[data-season="christmas"] .shop-snow {
+  display: block;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  position: absolute;
+  z-index: 1;
+}
+.shop-snow span {
+  animation: shop-snowfall linear infinite;
+  background: rgba(255, 255, 255, .82);
+  border-radius: 50%;
+  display: block;
+  position: absolute;
+  top: -8%;
+}
+.shop-snow--far span { opacity: .45; }
+.shop-snow--near span { opacity: .85; }
+.shop-snow--far span:nth-child(1)  { animation-duration: 18s; animation-delay: -1s;  height: 3px; left: 8%;  width: 3px; }
+.shop-snow--far span:nth-child(2)  { animation-duration: 22s; animation-delay: -6s;  height: 2px; left: 18%; width: 2px; }
+.shop-snow--far span:nth-child(3)  { animation-duration: 20s; animation-delay: -3s;  height: 3px; left: 29%; width: 3px; }
+.shop-snow--far span:nth-child(4)  { animation-duration: 24s; animation-delay: -11s; height: 2px; left: 41%; width: 2px; }
+.shop-snow--far span:nth-child(5)  { animation-duration: 19s; animation-delay: -8s;  height: 3px; left: 52%; width: 3px; }
+.shop-snow--far span:nth-child(6)  { animation-duration: 23s; animation-delay: -2s;  height: 2px; left: 63%; width: 2px; }
+.shop-snow--near span:nth-child(1) { animation-duration: 12s; animation-delay: -2s;  height: 5px; left: 12%; width: 5px; }
+.shop-snow--near span:nth-child(2) { animation-duration: 14s; animation-delay: -7s;  height: 4px; left: 27%; width: 4px; }
+.shop-snow--near span:nth-child(3) { animation-duration: 11s; animation-delay: -4s;  height: 6px; left: 46%; width: 6px; }
+.shop-snow--near span:nth-child(4) { animation-duration: 15s; animation-delay: -9s;  height: 4px; left: 61%; width: 4px; }
+@keyframes shop-snowfall {
+  0%   { opacity: 0; transform: translate3d(0, 0, 0); }
+  12%  { opacity: .7; }
+  100% { opacity: 0; transform: translate3d(12px, 70vh, 0); }
+}
+html[data-season="christmas"] .shop-festive-hero.is-snowburst .shop-snowburst {
+  display: block;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  position: absolute;
+  z-index: 2;
+}
+.shop-snowburst span {
+  animation: shop-burst 1.8s ease-out forwards;
+  background: #fff;
+  border-radius: 50%;
+  display: block;
+  position: absolute;
+  top: 8%;
+}
+.shop-snowburst span:nth-child(1) { animation-delay: 0s;    height: 5px; left: 72%; width: 5px; }
+.shop-snowburst span:nth-child(2) { animation-delay: .08s;  height: 4px; left: 80%; width: 4px; }
+.shop-snowburst span:nth-child(3) { animation-delay: .16s;  height: 6px; left: 88%; width: 6px; }
+.shop-snowburst span:nth-child(4) { animation-delay: .05s;  height: 4px; left: 76%; width: 4px; }
+.shop-snowburst span:nth-child(5) { animation-delay: .2s;   height: 5px; left: 84%; width: 5px; }
+.shop-snowburst span:nth-child(6) { animation-delay: .12s;  height: 3px; left: 91%; width: 3px; }
+@keyframes shop-burst {
+  0%   { opacity: 0; transform: translate3d(0, 0, 0) scale(.6); }
+  18%  { opacity: .95; }
+  100% { opacity: 0; transform: translate3d(-18px, 180px, 0) scale(1); }
+}
+
+html[data-season="christmas"] .shop-jumping {
+  display: block;
+  height: auto;
+  pointer-events: none;
+  position: absolute;
+  right: .4rem;
+  top: -.35rem;
+  width: 64px;
+  z-index: 2;
+}
+.viewer-card { position: relative; }
+
+/* Product / cart / success accents */
+html[data-season="christmas"] .shop-gift-badge {
+  background: var(--pine);
+  color: #F5EDD8;
+  display: inline-flex;
+}
+html[data-season="christmas"] .shop-holiday-accent--christmas,
+html[data-season="winter"] .shop-holiday-accent--winter {
+  align-items: center;
+  display: flex;
+  gap: .7rem;
+  margin: 1.4rem 0 0;
+}
+html[data-season="christmas"] .shop-holiday-accent--christmas img,
+html[data-season="winter"] .shop-holiday-accent--winter img {
+  display: block;
+  height: auto;
+  width: 64px;
+}
+html[data-season="christmas"] .shop-holiday-accent--christmas p,
+html[data-season="winter"] .shop-holiday-accent--winter p {
+  color: #694d3b;
+  font-size: .92rem;
+  margin: 0;
+}
+html[data-season="winter"] .shop-scarf {
+  display: block;
+  height: auto;
+  pointer-events: none;
+  width: 72px;
+}
+html[data-season="winter"] .shop-scarf--hero {
+  left: max(.4rem, calc((100% - 1180px) / 2 - .2rem));
+  position: absolute;
+  top: 1.2rem;
+  width: 92px;
+  z-index: 2;
+}
+html[data-season="winter"] .shop-festive-hero .container {
+  padding-left: 6.4rem;
+}
+html[data-season="winter"] .shop-winter-mark {
+  background: var(--pine);
+  border-radius: 999px;
+  color: #F5EDD8;
+  display: inline-block;
+  font-size: .68rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  margin: 0 0 .45rem;
+  padding: .18rem .55rem;
+}
+
+html[data-season="christmas"] .shop-success-celebrate {
+  display: block;
+  height: auto;
+  margin: 0 auto 1rem;
+  width: 120px;
+}
+html[data-season="christmas"] .viewer-festive-lights.shop-lights {
+  height: 28px;
+  top: 0;
+}
+
+/* Footer sleigh send-off */
+html[data-season="christmas"] .site-footer {
+  overflow: hidden;
+  padding-top: 9.4rem;
+  position: relative;
+}
+html[data-season="christmas"] .shop-sleigh-track {
+  display: block;
+  height: 132px;
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  top: .4rem;
+}
+.shop-sleigh {
+  display: block;
+  height: auto;
+  width: 100%;
+}
+.shop-sleigh-track__spark {
+  background: #FFF8E7;
+  border-radius: 50%;
+  box-shadow: 0 0 8px 2px rgba(255, 209, 102, .55);
+  height: 4px;
+  position: absolute;
+  width: 4px;
+}
+html[data-season="christmas"] .shop-sleigh-track__mover {
+  animation: shop-sleigh-glide 22s linear infinite;
+  display: block;
+  left: 0;
+  position: absolute;
+  top: 0;
+  width: min(270px, 40vw);
+}
+.shop-sleigh-track__spark--1 { left: -18px; top: 28px; }
+.shop-sleigh-track__spark--2 { left: -34px; top: 46px; }
+.shop-sleigh-track__spark--3 { left: -12px; top: 62px; }
+@keyframes shop-sleigh-glide {
+  0%   { transform: translateX(0); }
+  100% { transform: translateX(calc(100vw - 100%)); }
+}
+
+/* 3D viewer: lights stay in the header band, clear of canvas and controls */
+html[data-season="christmas"] .viewer-festive-lights {
+  display: block;
+  height: 28px;
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  top: 0;
+  z-index: 3;
+}
+html[data-season="christmas"] .shop-season-badge {
+  align-items: center;
+  background: rgba(31, 77, 58, .92);
+  border-radius: 999px;
+  color: #F5EDD8;
+  display: inline-flex;
+  font: 700 .68rem/1 "DM Sans", system-ui, sans-serif;
+  gap: .3rem;
+  letter-spacing: .04em;
+  padding: .22rem .5rem .22rem .28rem;
+  pointer-events: none;
+  position: absolute;
+  right: max(12px, env(safe-area-inset-right));
+  top: max(10px, env(safe-area-inset-top));
+  z-index: 4;
+}
+.shop-season-badge img {
+  display: block;
+  height: 22px;
+  width: auto;
+}
+
+@media (max-width: 850px) {
+  html[data-season="christmas"] .shop-lights { height: 34px; }
+  html[data-season="christmas"] .shop-festive-hero .container {
+    padding-left: 0;
+    padding-right: 0;
+    padding-top: 7.6rem;
+  }
+  html[data-season="christmas"] .shop-festive-hero .shop-santa-suit {
+    left: .7rem;
+    top: 1.35rem;
+    width: 86px;
+  }
+  html[data-season="christmas"] .shop-snowglobe {
+    right: .55rem;
+    top: 1.2rem;
+    width: 78px;
+  }
+  .shop-snowglobe__hint {
+    left: auto;
+    margin-top: 0;
+    right: calc(100% + .25rem);
+    top: 42%;
+    transform: none;
+  }
+  .shop-snowglobe__speech {
+    border-radius: 1rem 1rem 1rem .35rem;
+    bottom: calc(100% + .2rem);
+    left: 50%;
+    right: auto;
+    top: auto;
+    transform: translateX(-50%);
+  }
+  html[data-season="christmas"] .shop-jumping { width: 52px; }
+  html[data-season="christmas"] .site-footer { padding-top: 9.6rem; }
+  html[data-season="christmas"] .shop-sleigh-track { height: 124px; }
+  html[data-season="christmas"] .shop-sleigh-track__mover {
+    animation: none;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(240px, 78vw);
+  }
+}
+
+@media (max-width: 570px) {
+  html[data-season="christmas"] .shop-lights { height: 30px; }
+  html[data-season="christmas"] .shop-snowglobe { width: 70px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-season="christmas"] .shop-snow,
+  .shop-snow span,
+  html[data-season="christmas"] .shop-snowburst,
+  .shop-snowburst span {
+    animation: none !important;
+    display: none !important;
+  }
+  .shop-lights__bulb,
+  .shop-snowglobe.is-shaking .shop-snowglobe__art,
+  html[data-season="christmas"] .shop-sleigh-track__mover {
+    animation: none !important;
+  }
+  html[data-season="christmas"] .shop-sleigh-track__mover {
+    left: 50%;
+    transform: translateX(-50%);
+  }
+}
