@@ -181,3 +181,91 @@
     });
   }
 })();
+
+/**
+ * Festive Layer season toggle shared by guest pages.
+ * Default for this review: christmas. Override with ?season=christmas|winter|off.
+ */
+(function () {
+  var allowed = { christmas: true, winter: true, off: true };
+  var season = 'christmas';
+  try {
+    var requested = (new URLSearchParams(location.search).get('season') || '').toLowerCase();
+    if (allowed[requested]) season = requested;
+  } catch (e) {}
+  document.documentElement.setAttribute('data-season', season);
+
+  function lightsSvg() {
+    return '<svg class="holiday-lights__svg" viewBox="0 0 1200 52" preserveAspectRatio="none" aria-hidden="true" focusable="false">' +
+      '<path class="holiday-lights__wire" d="M 0.0 8.0 L 50.0 30.0 L 100.0 8.0 L 150.0 30.0 L 200.0 8.0 L 250.0 30.0 L 300.0 8.0 L 350.0 30.0 L 400.0 8.0 L 450.0 30.0 L 500.0 8.0 L 550.0 30.0 L 600.0 8.0 L 650.0 30.0 L 700.0 8.0 L 750.0 30.0 L 800.0 8.0 L 850.0 30.0 L 900.0 8.0 L 950.0 30.0 L 1000.0 8.0 L 1050.0 30.0 L 1100.0 8.0 L 1150.0 30.0 L 1200.0 8.0" fill="none" stroke="#1F4D3A" stroke-width="2.2" stroke-linecap="round"/>' +
+      bulb(50, '#FFD166', 0) + bulb(150, '#E63946', 0.35) + bulb(250, '#2A9D8F', 0.7) + bulb(350, '#F4A261', 1.05) +
+      bulb(450, '#FFF8E7', 1.4) + bulb(550, '#FFD166', 0) + bulb(650, '#E63946', 0.35) + bulb(750, '#2A9D8F', 0.7) +
+      bulb(850, '#F4A261', 1.05) + bulb(950, '#FFF8E7', 1.4) + bulb(1050, '#FFD166', 0) + bulb(1150, '#E63946', 0.35) +
+      '</svg>';
+  }
+  function bulb(x, color, delay) {
+    return '<g class="holiday-lights__bulb" style="animation-delay:' + delay + 's"><circle cx="' + x + '" cy="37" r="9" fill="' + color + '" opacity=".28"/><ellipse cx="' + x + '" cy="37" rx="4.4" ry="6.2" fill="' + color + '"/></g>';
+  }
+
+  function decorate() {
+    if (document.documentElement.getAttribute('data-season') !== 'christmas' &&
+        document.documentElement.getAttribute('data-season') !== 'winter') return;
+    if (!document.querySelector('.ev-hero, .vp-hero, .community-hero')) return;
+
+    var hero = document.querySelector('.ev-hero, .vp-hero, .community-hero');
+    if (hero && !hero.querySelector('.holiday-lights')) {
+      var lights = document.createElement('div');
+      lights.className = 'holiday-lights';
+      lights.setAttribute('aria-hidden', 'true');
+      lights.innerHTML = lightsSvg();
+      hero.insertBefore(lights, hero.firstChild);
+    }
+
+    var card = document.querySelector('.vp-card');
+    if (card && document.documentElement.getAttribute('data-season') === 'christmas' && !card.querySelector('.holiday-lights')) {
+      var cardLights = document.createElement('div');
+      cardLights.className = 'holiday-lights holiday-lights--card';
+      cardLights.setAttribute('aria-hidden', 'true');
+      cardLights.innerHTML = lightsSvg();
+      card.insertBefore(cardLights, card.firstChild);
+    }
+
+    var footer = document.querySelector('.site-footer, .community-foot');
+    if (footer && document.documentElement.getAttribute('data-season') === 'christmas' && !footer.querySelector('.holiday-sleigh-track')) {
+      var track = document.createElement('div');
+      track.className = 'holiday-sleigh-track';
+      track.setAttribute('aria-hidden', 'true');
+      track.innerHTML = '<div class="holiday-sleigh-track__mover"><span class="holiday-sleigh-track__spark holiday-sleigh-track__spark--1"></span><span class="holiday-sleigh-track__spark holiday-sleigh-track__spark--2"></span><span class="holiday-sleigh-track__spark holiday-sleigh-track__spark--3"></span><img class="holiday-sleigh" src="/assets/christmas/domo-santa-sleigh.png" alt="" width="1050" height="521"></div>';
+      footer.insertBefore(track, footer.firstChild);
+    }
+
+    var globe = document.querySelector('[data-snowglobe]');
+    if (globe && document.documentElement.getAttribute('data-season') === 'christmas') {
+      var speech = globe.querySelector('.hero-snowglobe__speech');
+      var timer = null;
+      globe.addEventListener('click', function () {
+        var reduce = false;
+        try { reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+        if (timer) window.clearTimeout(timer);
+        globe.classList.remove('is-shaking');
+        void globe.offsetWidth;
+        if (!reduce) globe.classList.add('is-shaking');
+        if (speech) {
+          speech.hidden = false;
+          speech.classList.add('is-visible');
+        }
+        timer = window.setTimeout(function () {
+          globe.classList.remove('is-shaking');
+          if (speech) {
+            speech.classList.remove('is-visible');
+            speech.hidden = true;
+          }
+        }, 3000);
+      });
+    }
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', decorate);
+  else decorate();
+})();
+
