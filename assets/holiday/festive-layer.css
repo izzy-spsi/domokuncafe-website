@@ -72,6 +72,21 @@ html[data-season="christmas"] .holiday-strip {
 }
 html.bday-expired .holiday-strip__bday { display: none; }
 
+/* Holiday cafe photo leads the hero carousel only while Christmas is on. */
+.hero__slide--holiday,
+.hero__dot--holiday { display: none; }
+html[data-season="christmas"] .hero__slide--holiday { display: block; }
+html[data-season="christmas"] .hero__dot--holiday { display: block; }
+html[data-season="christmas"] .hero__slide--holiday img {
+  object-fit: contain;
+  object-position: center 18%;
+}
+@media (max-width: 850px) {
+  html[data-season="christmas"] .hero__slide--holiday img {
+    object-position: center bottom;
+  }
+}
+
 /* Fairy lights drape across the top edge of the hero, clear of nav and hero copy */
 html[data-season="christmas"] .holiday-lights {
   display: block;

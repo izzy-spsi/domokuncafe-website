@@ -867,7 +867,8 @@
     </div>
 
       <div class="hero__slides" aria-hidden="true">
-        <div class="hero__slide hero__slide--h15den-entrance is-active"><img src="assets/sydney/hero/hero-h15den-entrance.jpg" alt="Domo Cafe Buena Park entrance doors painted with Domo's face"></div>
+        <div class="hero__slide hero__slide--holiday is-active"><img src="assets/christmas/domo-cafe-holiday-tree.jpg" alt="Giant Santa-hat Domo with Christmas lights beside the flocked Domo Christmas tree and stockings inside Domo Cafe" width="1200" height="1600"></div>
+        <div class="hero__slide hero__slide--h15den-entrance"><img src="assets/sydney/hero/hero-h15den-entrance.jpg" alt="Domo Cafe Buena Park entrance doors painted with Domo's face"></div>
         <div class="hero__slide hero__slide--h15den-chef"><img src="assets/sydney/hero/hero-h15den-chef.jpg" alt="Chef Domo plush under the Domo Cafe sign in Buena Park"></div>
         <div class="hero__slide hero__slide--h15den-windows"><img src="assets/sydney/hero/hero-h15den-windows.jpg" alt="Domo Cafe Buena Park frosted windows with Domo line art"></div>
         <div class="hero__slide hero__slide--h15den-mural"><img src="assets/sydney/hero/hero-h15den-mural.jpg" alt="Jumping Chef Domo mural on the wall at Domo Cafe Buena Park"></div>
@@ -900,7 +901,7 @@
         <img class="hero__mascot" src="assets/sydney/mascots/mascot-jumping.png" alt="Domo mascot jumping with joy">
         <div class="hero__controls" aria-label="Hero slides">
           <button class="hero__arrow" type="button" data-slide="prev" aria-label="Previous slide">←</button>
-          <div class="hero__dots"><button class="hero__dot is-active" type="button" data-slide="0" aria-label="Show slide 1"></button><button class="hero__dot" type="button" data-slide="1" aria-label="Show slide 2"></button><button class="hero__dot" type="button" data-slide="2" aria-label="Show slide 3"></button><button class="hero__dot" type="button" data-slide="3" aria-label="Show slide 4"></button><button class="hero__dot" type="button" data-slide="4" aria-label="Show slide 5"></button><button class="hero__dot" type="button" data-slide="5" aria-label="Show slide 6"></button><button class="hero__dot" type="button" data-slide="6" aria-label="Show slide 7"></button><button class="hero__dot" type="button" data-slide="7" aria-label="Show slide 8"></button><button class="hero__dot" type="button" data-slide="8" aria-label="Show slide 9"></button><button class="hero__dot" type="button" data-slide="9" aria-label="Show slide 10"></button><button class="hero__dot" type="button" data-slide="10" aria-label="Show slide 11"></button><button class="hero__dot" type="button" data-slide="11" aria-label="Show slide 12"></button></div>
+          <div class="hero__dots"><button class="hero__dot hero__dot--holiday is-active" type="button" data-slide="0" aria-label="Show slide 1"></button><button class="hero__dot" type="button" data-slide="1" aria-label="Show slide 2"></button><button class="hero__dot" type="button" data-slide="2" aria-label="Show slide 3"></button><button class="hero__dot" type="button" data-slide="3" aria-label="Show slide 4"></button><button class="hero__dot" type="button" data-slide="4" aria-label="Show slide 5"></button><button class="hero__dot" type="button" data-slide="5" aria-label="Show slide 6"></button><button class="hero__dot" type="button" data-slide="6" aria-label="Show slide 7"></button><button class="hero__dot" type="button" data-slide="7" aria-label="Show slide 8"></button><button class="hero__dot" type="button" data-slide="8" aria-label="Show slide 9"></button><button class="hero__dot" type="button" data-slide="9" aria-label="Show slide 10"></button><button class="hero__dot" type="button" data-slide="10" aria-label="Show slide 11"></button><button class="hero__dot" type="button" data-slide="11" aria-label="Show slide 12"></button><button class="hero__dot" type="button" data-slide="12" aria-label="Show slide 13"></button></div>
           <button class="hero__arrow" type="button" data-slide="next" aria-label="Next slide">→</button>
         </div>
       </div>
@@ -1056,11 +1057,13 @@
   </nav>
   <script>
     (function () {
-      var slides = Array.prototype.slice.call(document.querySelectorAll('.hero__slide'));
-      var dots = Array.prototype.slice.call(document.querySelectorAll('.hero__dot'));
+      var slides = Array.prototype.slice.call(document.querySelectorAll('.hero__slide')).filter(function (slide) { return window.getComputedStyle(slide).display !== 'none'; });
+      var dots = Array.prototype.slice.call(document.querySelectorAll('.hero__dot')).filter(function (dot) { return window.getComputedStyle(dot).display !== 'none'; });
+      dots.forEach(function (dot, i) { dot.setAttribute('data-slide', String(i)); dot.setAttribute('aria-label', 'Show slide ' + (i + 1)); });
       var current = 0;
       var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      function show(index) { current = (index + slides.length) % slides.length; slides.forEach(function (slide, i) { slide.classList.toggle('is-active', i === current); }); dots.forEach(function (dot, i) { dot.classList.toggle('is-active', i === current); dot.setAttribute('aria-current', i === current ? 'true' : 'false'); }); }
+      function show(index) { current = (index + slides.length) % slides.length; document.querySelectorAll('.hero__slide').forEach(function (slide) { slide.classList.remove('is-active'); }); document.querySelectorAll('.hero__dot').forEach(function (dot) { dot.classList.remove('is-active'); dot.setAttribute('aria-current', 'false'); }); slides[current].classList.add('is-active'); if (dots[current]) { dots[current].classList.add('is-active'); dots[current].setAttribute('aria-current', 'true'); } }
+      show(0);
       document.querySelectorAll('[data-slide]').forEach(function (control) { control.addEventListener('click', function () { var value = control.getAttribute('data-slide'); show(value === 'next' ? current + 1 : value === 'prev' ? current - 1 : Number(value)); }); });
       if (!reduced) window.setInterval(function () { show(current + 1); }, 6000);
       var toggle = document.querySelector('.nav-toggle'); var nav = document.querySelector('.site-nav');
