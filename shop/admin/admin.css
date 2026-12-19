@@ -24,9 +24,23 @@ table { width: 100%; border-collapse: collapse; background: #fff; margin: .6rem 
 th, td { text-align: left; padding: .5rem .55rem; border-bottom: 1px solid #eee2d4; vertical-align: top; }
 th { background: #f4e9dc; font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; }
 .pill { display: inline-block; padding: .1rem .5rem; border-radius: 999px; font-size: .75rem; font-weight: 700; background: #eee; }
-.pill.paid { background: #ffe2a8; }
-.pill.packed { background: #cfe3ff; }
-.pill.shipped, .pill.picked_up { background: #cdeccd; }
+.pill.paid, .pill.unfulfilled { background: #ffe2a8; }
+.pill.picking { background: #ffe9c2; }
+.pill.packed, .pill.label_created { background: #cfe3ff; }
+.pill.handed_off, .pill.in_transit, .pill.shipped { background: #d9e8ff; }
+.pill.delivered, .pill.picked_up { background: #cdeccd; }
+.pill.exception { background: #ffd0d0; }
+.queue-tabs { display: flex; flex-wrap: wrap; gap: .35rem; margin: .8rem 0; }
+.queue-tabs button { background: #fff; color: #2b1a10; min-height: 2.4rem; }
+.queue-tabs button.on { background: #CC2222; border-color: #CC2222; color: #fff; }
+.queue-tabs span { font-weight: 800; }
+.work-panel h2 { margin: 0 0 .4rem; }
+.verify-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .45rem 0; border-bottom: 1px solid #eee2d4; }
+.verify-row button { min-height: 2.4rem; }
+.label-print { background: #fff; border-radius: 10px; padding: 1rem; margin: 1rem 0; }
+.label-print-toolbar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.label-frame { width: 4in; height: 6in; max-width: 100%; border: 1px solid #cdb9a5; background: #fff; image-rendering: crisp-edges; }
+@page label4x6 { size: 4in 6in; margin: 0; }
 .actions { display: flex; flex-wrap: wrap; gap: .3rem; }
 .actions input { width: 14rem; }
 .small { font-size: .8rem; color: #6d5442; }
@@ -112,4 +126,20 @@ body.measuring-labels .slips {
   body { background: #fff; }
   body.printing .screen { display: none; }
   body.printing .slips { display: block; visibility: visible; position: static; }
+  body.printing-label .screen, body.printing-label .slips { display: none; }
+  body.printing-label .label-print { display: block; }
+  body.printing-label .label-print-toolbar, body.printing-label .hint { display: none; }
+  body.printing-label .label-frame { page: label4x6; width: 4in; height: 6in; border: 0; }
+}
+
+@media (max-width: 820px) {
+  .screen { padding: 0 .7rem 2.5rem; overflow-x: hidden; }
+  .bar, .toolbar, .tabs, .queue-tabs, .actions { max-width: 100%; }
+  table.orders, table.orders thead, table.orders tbody, table.orders th, table.orders td, table.orders tr { display: block; width: 100%; }
+  table.orders thead { display: none; }
+  table.orders tr { background: #fff; border-radius: 10px; margin: .7rem 0; padding: .6rem .7rem; box-shadow: 0 4px 14px rgba(74, 37, 13, .08); }
+  table.orders td { border: 0; padding: .25rem 0; }
+  .actions input, .shipping-grid input, .shipping-grid select, .work-panel input, .work-panel select { width: 100%; max-width: 100%; }
+  .label-frame { width: 100%; height: auto; aspect-ratio: 4 / 6; }
+  button, .queue-tabs button { min-height: 2.5rem; }
 }

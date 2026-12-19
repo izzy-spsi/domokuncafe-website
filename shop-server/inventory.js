@@ -508,11 +508,42 @@ class Inventory {
       const fulfillment = reservation.fulfillment || { status: 'paid', history: [] };
       fulfillment.status = status;
       fulfillment.history = (fulfillment.history || []).concat([{ status, at, by: by || 'admin', note: note ? String(note).slice(0, 200) : undefined }]);
+      fulfillment.auditLog = (Array.isArray(fulfillment.auditLog) ? fulfillment.auditLog : []).concat([{
+        at,
+        by: by || 'admin',
+        action: 'legacy.status',
+        from: current,
+        to: status,
+        note: note ? String(note).slice(0, 200) : undefined,
+      }]);
       if (status === 'shipped') {
         fulfillment.tracking = { number: tracking.replace(/\s+/g, ''), carrier: String(carrier || 'USPS').slice(0, 20), at };
       }
       if (status === 'packed' && current === 'shipped') delete fulfillment.tracking;
       reservation.fulfillment = fulfillment;
+      this.write(data);
+      return reservation;
+    });
+  }
+
+  /**
+   * Mutate the stored fulfillment record (verification, canonical state,
+   * handoff, package, append-only audit log). GET routes never call this.
+   */
+  updateFulfillment(reservationId, mutator) {
+    return this.lock(() => {
+      const data = this.read();
+      const reservation = data.reservations[reservationId];
+      if (!reservation || reservation.status !== 'fulfilled') {
+        const error = new Error('Order not found.');
+        error.status = 404;
+        throw error;
+      }
+      reservation.fulfillment = reservation.fulfillment || { status: 'paid', history: [] };
+      reservation.fulfillment.history = Array.isArray(reservation.fulfillment.history) ? reservation.fulfillment.history : [];
+      reservation.fulfillment.auditLog = Array.isArray(reservation.fulfillment.auditLog) ? reservation.fulfillment.auditLog : [];
+      const next = mutator(reservation.fulfillment, reservation);
+      if (next) reservation.fulfillment = next;
       this.write(data);
       return reservation;
     });

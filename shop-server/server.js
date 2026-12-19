@@ -22,6 +22,7 @@ const { Users } = require('./users');
 const { loadShippingConfig, publicShippingConfig } = require('./shipping/config');
 const { createShippingProvider } = require('./shipping/provider');
 const { createShippingService } = require('./shipping/service');
+const { PackagePresets } = require('./package-presets');
 const {
   PRICE_CENTS,
   VARIANTS,
@@ -180,6 +181,7 @@ function createApp(options = {}) {
       provider: shippingProvider,
       options: {
         now: options.shippingNow || (options.shipping && options.shipping.now),
+        fetchLabel: options.shippingFetch || (options.shipping && options.shipping.fetch),
       },
     });
   } catch (error) {
@@ -310,6 +312,12 @@ function createApp(options = {}) {
 
   app.use(express.json({ limit: '32kb' }));
 
+  const presets = options.presets || new PackagePresets(
+    options.presetsPath
+    || process.env.PACKAGE_PRESETS_PATH
+    || path.join(path.dirname(inventory.filePath || path.join(__dirname, 'data', 'inventory.json')), 'package-presets.json'),
+  );
+
   app.use('/api/admin', createAdminRouter({
     adminToken,
     inventory,
@@ -318,6 +326,7 @@ function createApp(options = {}) {
     exportRow,
     users,
     shipping,
+    presets,
   }));
 
   app.post('/api/notify', async (req, res, next) => {

@@ -1,3 +1,5 @@
+const { scaleToParcelMass } = require('../scale');
+
 const MASS_UNITS = new Set(['oz', 'lb', 'g', 'kg']);
 const DISTANCE_UNITS = new Set(['in', 'cm', 'mm', 'm', 'yd', 'ft']);
 
@@ -13,6 +15,11 @@ function positiveNumber(value) {
 
 function parseParcel(input, fallback) {
   const src = Object.assign({}, fallback || {}, input || {});
+  if (src.scale || src.unit === 'lb_oz' || src.unit === 'lb+oz' || src.lb != null || src.grams != null) {
+    const mass = scaleToParcelMass(src.scale || src);
+    src.weight = mass.weight;
+    src.mass_unit = mass.mass_unit;
+  }
   const weight = positiveNumber(src.weight);
   const length = positiveNumber(src.length);
   const width = positiveNumber(src.width);
