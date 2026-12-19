@@ -85,10 +85,25 @@
 
   function candleMarkup(index) {
     var colors = ['#CC2222', '#F5EDD8', '#E6B84C', '#4EA8DE'];
-    var angle = (index / 28) * Math.PI * 2 - Math.PI / 2;
-    var x = 50 + Math.cos(angle) * 42;
-    var y = 50 + Math.sin(angle) * 38;
-    return '<span class="bday-candle" style="left:' + x.toFixed(2) + '%;top:' + y.toFixed(2) + '%;--candle:' + colors[index % 4] + ';--delay:' + ((index % 7) * 0.11) + 's">' +
+    var rows = [
+      { count: 10, y: 24.2, x0: 33.5, x1: 66.5 },
+      { count: 10, y: 42.4, x0: 27.5, x1: 72.5 },
+      { count: 8, y: 62.1, x0: 23.5, x1: 76.5 }
+    ];
+    var cursor = 0;
+    var row = rows[0];
+    var slot = 0;
+    for (var r = 0; r < rows.length; r++) {
+      if (index < cursor + rows[r].count) {
+        row = rows[r];
+        slot = index - cursor;
+        break;
+      }
+      cursor += rows[r].count;
+    }
+    var x = row.count === 1 ? 50 : row.x0 + ((row.x1 - row.x0) * slot) / (row.count - 1);
+    if (row.count === 8) x += 1.6;
+    return '<span class="bday-candle" style="left:' + x.toFixed(2) + '%;top:' + row.y.toFixed(2) + '%;--candle:' + colors[index % 4] + ';--delay:' + ((index % 7) * 0.11) + 's">' +
       '<span class="bday-candle__smoke"></span>' +
       '<span class="bday-candle__flame"></span>' +
       '<span class="bday-candle__wick"></span>' +

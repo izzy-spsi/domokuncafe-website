@@ -540,8 +540,11 @@ html[data-season="birthday"] .bday-hero-party {
   position: absolute;
   right: max(.7rem, calc((100% - 1180px) / 2));
   top: 4.1rem;
+  width: max-content;
   z-index: 3;
 }
+.bday-hero-party__stack,
+.bday-hero-party__domo-wrap { flex: 0 0 auto; }
 .bday-hero-party__cake,
 .bday-hero-party__blow,
 .bday-cake { pointer-events: auto; }
@@ -553,7 +556,7 @@ html[data-season="birthday"] .bday-hero-party {
   display: inline-block;
   font: 700 .68rem/1.2 "DM Sans", system-ui, sans-serif;
   letter-spacing: .06em;
-  margin: 0 0 .45rem;
+  margin: 0 0 1.05rem;
   padding: .28rem .7rem;
   text-transform: uppercase;
   white-space: nowrap;
@@ -569,34 +572,27 @@ html[data-season="birthday"] .bday-hero-party {
   border: 0;
   cursor: pointer;
   display: block;
-  padding: 0;
+  padding: 1.35rem 0 0;
   position: relative;
-  width: 176px;
+  width: 188px;
 }
 .bday-cake svg { display: block; height: auto; width: 100%; }
-.bday-topper {
-  display: block;
-  height: 92px;
-  margin: 0 auto .1rem;
-  position: relative;
-  width: 118px;
-}
-.bday-topper__num {
+.bday-cake__num {
   align-items: center;
   background: #E6B84C;
   border: 3px solid #F5EDD8;
   border-radius: 50%;
   color: #4A250D;
   display: flex;
-  font: 700 1.35rem/1 "Darumadrop One", "Trebuchet MS", cursive;
-  height: 42px;
+  font: 700 1.2rem/1 "Darumadrop One", "Trebuchet MS", cursive;
+  height: 38px;
   justify-content: center;
   left: 50%;
   position: absolute;
-  top: 50%;
+  top: 68%;
   transform: translate(-50%, -50%);
-  width: 42px;
-  z-index: 1;
+  width: 38px;
+  z-index: 2;
 }
 .bday-candles {
   inset: 0;
@@ -675,6 +671,9 @@ html[data-season="birthday"] .bday-hero-party {
   margin-top: .35rem;
   padding: .32rem .7rem;
 }
+.bday-hero-party__domo-wrap {
+  position: relative;
+}
 .bday-hero-party__domo {
   display: block;
   filter: drop-shadow(0 10px 16px rgba(0, 0, 0, .28));
@@ -685,17 +684,18 @@ html[data-season="birthday"] .bday-hero-party {
 .bday-speech {
   background: #FFF8E7;
   border: 2px solid #CC2222;
-  border-radius: 1rem 1rem .35rem 1rem;
+  border-radius: 1rem 1rem 1rem .35rem;
   color: #4A250D;
   font: 700 1.05rem/1 "Darumadrop One", "Trebuchet MS", cursive;
   opacity: 0;
   padding: .35rem .7rem .4rem;
   pointer-events: none;
   position: absolute;
-  right: calc(100% - 2.4rem);
-  top: 8%;
+  right: calc(100% - .15rem);
+  top: 18%;
   transition: opacity .25s ease;
   white-space: nowrap;
+  z-index: 4;
 }
 .bday-speech.is-visible { opacity: 1; }
 
@@ -809,26 +809,29 @@ html[data-season="birthday"] .bday-footer-band {
 }
 
 @media (max-width: 850px) {
-  html[data-season="birthday"] .hero__content { padding-top: 14.6rem; }
+  html[data-season="birthday"] .hero,
+  html[data-season="birthday"] .hero__content { min-height: 860px; }
+  html[data-season="birthday"] .hero__content { padding-top: 19.4rem; }
   html[data-season="birthday"] .bday-hero-party {
     left: 50%;
+    max-width: calc(100% - 1rem);
     right: auto;
-    top: 2.7rem;
+    top: 2.85rem;
     transform: translateX(-50%);
   }
+  html[data-season="birthday"] .bday-balloon--1 { left: 2%; top: 8%; }
+  html[data-season="birthday"] .bday-balloon--2 { left: 8%; top: 11%; }
+  html[data-season="birthday"] .bday-balloon--3 { right: 2%; top: 8%; }
+  html[data-season="birthday"] .bday-balloon--4 { right: 9%; top: 12%; }
   .bday-hero-party__domo { height: 128px; }
-  .bday-cake { width: 132px; }
-  .bday-topper { height: 74px; width: 96px; }
-  .bday-topper__num { font-size: 1.1rem; height: 34px; width: 34px; }
+  .bday-cake { padding-top: 1.1rem; width: 142px; }
+  .bday-cake__num { font-size: 1.05rem; height: 32px; width: 32px; }
   .bday-party-card__art--hat { height: 128px; }
   .bday-party-card__art--jump { height: 92px; }
   .bday-party-strip__grid { grid-template-columns: 1fr; }
   .bday-speech {
-    left: 50%;
-    right: auto;
-    top: auto;
-    bottom: calc(100% + .15rem);
-    transform: translateX(-50%);
+    right: calc(100% - .1rem);
+    top: 12%;
   }
   html[data-season="birthday"] .site-footer { padding-top: 11.6rem; }
   .bday-footer-band img { height: 92px; }
@@ -836,8 +839,11 @@ html[data-season="birthday"] .bday-footer-band {
 
 @media (max-width: 570px) {
   html[data-season="birthday"] .bday-bunting { height: 46px; }
+  html[data-season="birthday"] .hero,
+  html[data-season="birthday"] .hero__content { min-height: 900px; }
+  html[data-season="birthday"] .hero__content { padding-top: 20.2rem; }
   .bday-hero-party__domo { height: 118px; }
-  .bday-badge { font-size: .62rem; }
+  .bday-badge { font-size: .62rem; margin-bottom: .9rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
