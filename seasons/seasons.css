@@ -5,7 +5,11 @@
 .holiday-sleigh-track,
 .holiday-page-art,
 .holiday-winter-scarf,
-.hero-snowglobe {
+.hero-snowglobe,
+.bday-page-art,
+.bday-bunting,
+.bday-balloons,
+.bday-footer-band {
   display: none;
 }
 
@@ -259,4 +263,114 @@ html[data-season="christmas"] .community-foot { display: block; }
     left: 50%;
     transform: translateX(-50%);
   }
+}
+
+html[data-season="birthday"] .bday-bunting {
+  display: block;
+  height: 50px;
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  top: 0;
+  z-index: 3;
+}
+html[data-season="birthday"] .bday-bunting svg { display: block; height: 100%; width: 100%; }
+html[data-season="birthday"] .ev-hero,
+html[data-season="birthday"] .vp-hero,
+html[data-season="birthday"] .community-hero {
+  overflow: visible;
+  padding-top: 4.8rem;
+  position: relative;
+}
+html[data-season="birthday"] .ev-hero h1,
+html[data-season="birthday"] .vp-hero h1,
+html[data-season="birthday"] .community-hero h1 {
+  max-width: calc(100% - 7.5rem);
+}
+html[data-season="birthday"] .bday-page-art {
+  display: block;
+  height: auto;
+  pointer-events: none;
+  position: absolute;
+  right: max(.8rem, calc((100% - 1180px) / 2));
+  top: 2.8rem;
+  width: auto;
+  z-index: 2;
+}
+html[data-season="birthday"] .bday-page-art--hat { height: 168px; }
+html[data-season="birthday"] .bday-page-art--jump { height: 92px; }
+html[data-season="birthday"] .bday-page-art--midair { height: 88px; }
+html[data-season="birthday"] .bday-balloons {
+  display: block;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  position: absolute;
+  z-index: 1;
+}
+html[data-season="birthday"] .bday-balloon {
+  animation: bday-float 5.6s ease-in-out infinite;
+  display: block;
+  position: absolute;
+  width: 30px;
+}
+html[data-season="birthday"] .bday-balloon svg { display: block; height: auto; width: 100%; }
+html[data-season="birthday"] .bday-balloon--1 { left: 1%; top: 22%; }
+html[data-season="birthday"] .bday-balloon--2 { animation-delay: -1.4s; left: 6%; top: 48%; width: 24px; }
+html[data-season="birthday"] .bday-balloon--3 { animation-delay: -2.2s; right: 8%; top: 18%; }
+html[data-season="birthday"] .bday-balloon--4 { animation-delay: -.8s; right: 14%; top: 46%; width: 22px; }
+@keyframes bday-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -10px, 0); }
+}
+html[data-season="birthday"] .site-footer,
+html[data-season="birthday"] .community-foot {
+  overflow: hidden;
+  padding-top: 11.2rem;
+  position: relative;
+}
+html[data-season="birthday"] .community-foot { display: block; }
+html[data-season="birthday"] .bday-footer-band {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: .3rem;
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  top: .5rem;
+}
+html[data-season="birthday"] .bday-footer-band img {
+  display: block;
+  height: 104px;
+  object-fit: contain;
+  width: auto;
+}
+html[data-season="birthday"] .bday-footer-band p {
+  color: #F5EDD8;
+  font-size: .82rem;
+  font-weight: 700;
+  margin: 0;
+  text-align: center;
+}
+html[data-season="birthday"] .community-hero .bday-page-art {
+  margin: 3.2rem auto 0;
+  position: relative;
+  right: auto;
+  top: auto;
+}
+html[data-season="birthday"] .community-hero h1 { max-width: none; }
+
+@media (max-width: 700px) {
+  html[data-season="birthday"] .bday-bunting { height: 40px; }
+  html[data-season="birthday"] .bday-page-art--hat { height: 128px; }
+  html[data-season="birthday"] .bday-page-art--jump,
+  html[data-season="birthday"] .bday-page-art--midair { height: 72px; }
+  html[data-season="birthday"] .bday-footer-band img { height: 88px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-season="birthday"] .bday-balloon { animation: none !important; }
 }
