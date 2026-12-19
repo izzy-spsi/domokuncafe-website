@@ -134,7 +134,7 @@ test('pause off: health and sales are unchanged (guard off seeds 50/50; guard on
   const off = await boot(w, { guard: false });
   const h = await call(off.server, 'GET', '/api/health');
   assert.equal(h.status, 200);
-  assert.deepEqual(Object.keys(h.json).sort(), ['admin', 'automaticTax', 'inventory', 'ok', 'publicSiteUrl', 'stripe']);
+  assert.deepEqual(Object.keys(h.json).sort(), ['admin', 'automaticTax', 'inventory', 'ok', 'publicSiteUrl', 'shipping', 'stripe']);
   assert.equal(h.json.inventory, 'seed');
   assert.equal((await call(off.server, 'POST', '/api/checkout', { fulfillment: 'ship', cartToken: 'cart-staging-1', items: [{ variantId: 'pink-classic', qty: 1 }] })).status, 200);
   assert.equal(off.inventory.publicStock().variants['pink-classic'].home, 49);

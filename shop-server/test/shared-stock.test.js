@@ -120,7 +120,7 @@ test('gate off: separate cafe/home counts, health, public stock, and admin are u
   const w = world();
   const off = await boot(w, { shared: false });
   const h = await call(off.server, 'GET', '/api/health');
-  assert.deepEqual(Object.keys(h.json).sort(), ['admin', 'automaticTax', 'inventory', 'ok', 'publicSiteUrl', 'stripe']);
+  assert.deepEqual(Object.keys(h.json).sort(), ['admin', 'automaticTax', 'inventory', 'ok', 'publicSiteUrl', 'shipping', 'stripe']);
   assert.equal((await checkout(off, 'pickup', 'off-1', 'pink-classic', 2)).status, 200);
   const s = (await call(off.server, 'GET', '/api/stock')).json;
   assert.equal(s.stockMode, undefined);

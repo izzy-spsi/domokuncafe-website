@@ -51,6 +51,11 @@ input[type="checkbox"] { width: 1rem; height: 1rem; padding: 0; vertical-align: 
 .label-warning { background: #fff4f4; border: 1px solid #b00020; border-radius: 8px; padding: .6rem .8rem; }
 .hidden-selection { background: #fff8e8; border: 1px solid #c48a2a; border-radius: 8px; padding: .6rem .8rem; margin: .6rem 0; }
 .include-hidden { display: flex; gap: .4rem; align-items: center; margin: 0 0 .6rem; }
+.shipping-panel h2 { margin: 0 0 .4rem; font-size: 1.05rem; }
+.shipping-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .5rem; margin: .6rem 0; }
+.shipping-grid label { display: flex; flex-direction: column; gap: .2rem; font-size: .8rem; color: #6d5442; }
+.rate-row { display: flex; gap: .6rem; align-items: center; justify-content: space-between; padding: .45rem 0; border-bottom: 1px solid #eee2d4; }
+.rate-row .small { display: block; }
 
 /*
  * Avery 5163 address labels at actual size. Avery lists the stock as

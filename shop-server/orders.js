@@ -114,6 +114,13 @@ function exportRow(reservation, env) {
     gross: order.amountTotal != null ? order.amountTotal : null,
     productRevenue,
     shipping: order.amountShipping != null ? order.amountShipping : null,
+    actualLabelCostCents: reservation.shipping && reservation.shipping.current
+      && reservation.shipping.current.actual_label_cost_cents != null
+      ? reservation.shipping.current.actual_label_cost_cents
+      : null,
+    labelMode: reservation.shipping && reservation.shipping.current
+      ? reservation.shipping.current.mode || null
+      : null,
     tax: order.amountTax != null ? order.amountTax : null,
     discount: order.amountDiscount || 0,
     stripeFee: fin ? fin.stripeFee : null,
