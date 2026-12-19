@@ -65,6 +65,7 @@ function publicShipment(current, now) {
     carrier: current.carrier || null,
     service: current.service || null,
     service_token: current.service_token || null,
+    label_file_type: current.label_file_type || null,
     label_url: labelUrl,
     label_url_expires_at: labelUrl ? labelUrlExpiresAt(labelUrl) : null,
     label_url_expired: labelUrl ? labelUrlExpired(labelUrl, now) : false,

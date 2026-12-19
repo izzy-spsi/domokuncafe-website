@@ -114,7 +114,7 @@ function createShippoProvider(options = {}) {
       return request('POST', '/transactions/', {
         rate: rateId,
         async: false,
-        label_file_type: labelFileType || 'PDF',
+        label_file_type: labelFileType || 'PDF_4x6',
         metadata: metadata ? String(metadata).slice(0, 100) : undefined,
       });
     },

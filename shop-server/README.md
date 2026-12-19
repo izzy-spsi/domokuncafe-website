@@ -135,7 +135,7 @@ Notify-me addresses are only in the notify file. Nothing sends mail yet. Read th
 7. Set `window.DOMO_SHOP_API_BASE` in `shop/config.js` to the Railway origin before the shop is served from GitHub Pages.
 8. Replace `/shop/img/keychain-pink.jpg` and `/shop/img/keychain-white-chef.jpg` (see `shop/README.md`) and remove the placeholder labels.
 9. Read the draft returns page (`/shop/returns/`) and the privacy page before calling them final. The returns page is marked draft in the UI.
-10. Customer checkout still charges $4.95 shipping (or free on 2 to 5 sets). Carrier labels can be bought from staff admin through Shippo. See `README-shipping.md`. The checkout line stays the customer-facing promise and is stored separately from the actual label cost.
+10. Customer checkout still charges $4.95 shipping (or free on 2 to 5 sets). Carrier labels can be bought from staff admin through Shippo as native `PDF_4x6` files for the Rollo Wireless. See `README-shipping.md`. The checkout line stays the customer-facing promise and is stored separately from the actual label cost.
 11. Keep a single replica. Hand-editing `inventory.json` while an order is in flight can race the next write. The first run starts at 50 cafe and 50 home per variant the first time the file is missing. Deleting the file resets stock.
 12. Stay on test keys until a real card should be charged. Live mode needs `STRIPE_ALLOW_LIVE=true`, a live secret key, and a live webhook secret.
 13. Bootstrap the first admin, then add staff. See below.
@@ -145,7 +145,7 @@ Notify-me addresses are only in the notify file. Nothing sends mail yet. Read th
 Two roles sign in at `/shop/admin/`.
 
 - **Admin** uses a `domokuncafe.com` email and a password of at least 12 characters. An admin can do every existing admin action (orders, fulfillment, Stripe refresh, mailing labels, inventory, export) and can add or reset accounts.
-- **Staff** uses a username (first initial + last name, such as `jsmith`, case-insensitive) and a numeric passcode of 4 to 6 digits (the Toast PIN). Staff can view orders, refresh stored Stripe details, mark an order packed, shipped (with tracking), or picked up, and print mailing labels. Staff cannot cancel, refund, edit order details, move an order back to paid, change inventory, export, or manage users. Those routes answer 403.
+- **Staff** uses a username (first initial + last name, such as `jsmith`, case-insensitive) and a numeric passcode of 4 to 6 digits (the Toast PIN). Staff can work daily queues, verify SKUs, enter scale weight, print packing slips, buy or reprint 4×6 labels, record handoff notes, and move orders through the fulfillment states. Staff cannot cancel, refund an order, edit order details, void a carrier label, override verification, change inventory, export, or manage users. Those routes answer 403. The full matrix is in `README-shipping.md`.
 
 Sessions last 8 hours for an admin and 12 hours for staff. The browser keeps a bearer token for the tab. The server also sets an HttpOnly, SameSite=Strict cookie (`Secure` on HTTPS). Five failed sign-in attempts on one account, or from one IP, lock that account or IP for 15 minutes.
 

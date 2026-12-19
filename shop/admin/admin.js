@@ -4,7 +4,7 @@
   'use strict';
 
   var TOKEN_KEY = 'domoShopAdminToken';
-  var state = { orders: [], filter: 'open', selected: {}, hiddenConsent: null, actor: null };
+  var state = { orders: [], filter: 'open', queue: '', queueDate: '', counts: {}, selected: {}, hiddenConsent: null, actor: null, workId: null };
   /* Avery 5163. Same inches as shop-server/mailing-label.js AVERY_5163. */
   var SHEET = {
     width: 8.5,
@@ -55,7 +55,14 @@
   function money(cents) { return cents == null ? '—' : '$' + (cents / 100).toFixed(2); }
   function when(iso) { var d = new Date(iso); return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
   function shortId(id) { return String(id).replace(/^res_/, '').slice(0, 8).toUpperCase(); }
-  function label(status) { return { paid: 'Paid', packed: 'Packed', shipped: 'Shipped', picked_up: 'Picked up' }[status] || status; }
+  function label(status) {
+    return {
+      paid: 'Paid', packed: 'Packed', shipped: 'Shipped', picked_up: 'Picked up',
+      unfulfilled: 'Unfulfilled', picking: 'Picking', label_created: 'Label created',
+      handed_off: 'Handed off', in_transit: 'In transit', delivered: 'Delivered', exception: 'Exception',
+    }[status] || status;
+  }
+  function stateOf(order) { return order.fulfillmentState || order.fulfillmentStatus; }
 
   // ---- sign-in ----
   function isStaff() { return state.actor && state.actor.role === 'staff'; }
@@ -174,21 +181,48 @@
 
   // ---- orders ----
   function loadOrders() {
-    return api('/api/admin/orders').then(function (json) {
-      state.orders = json.orders || [];
+    var query = [];
+    if (state.queue) query.push('queue=' + encodeURIComponent(state.queue));
+    if (state.queueDate) query.push('date=' + encodeURIComponent(state.queueDate));
+    var path = '/api/admin/queues' + (query.length ? '?' + query.join('&') : '');
+    return Promise.all([api('/api/admin/orders'), api(path)]).then(function (pair) {
+      var listed = pair[0];
+      var json = pair[1];
+      state.orders = (state.queue || state.queueDate) ? (json.orders || []) : (listed.orders || []);
+      if (json.counts) state.counts = json.counts;
       var keep = {};
       state.orders.forEach(function (order) {
         if (order.fulfillmentType === 'ship' && state.selected[order.id]) keep[order.id] = true;
       });
       state.selected = keep;
+      renderQueueCounts();
       renderOrders();
+      if (state.workId) openWork(state.orders.find(function (order) { return order.id === state.workId; }) || { id: state.workId });
     }).catch(function (error) { alert(error.message); });
+  }
+
+  function renderQueueCounts() {
+    Object.keys(state.counts || {}).forEach(function (key) {
+      var node = document.querySelector('[data-count="' + key + '"]');
+      if (node) node.textContent = String(state.counts[key] || 0);
+    });
   }
 
   function visible() {
     return state.orders.filter(function (o) {
+      if (state.queueDate && String(o.date || '').slice(0, 10) !== state.queueDate && !state.queue) {
+        /* queues API already filters by date when a queue is selected */
+      }
       if (state.filter === 'all') return true;
-      if (state.filter === 'open') return o.fulfillmentStatus === 'paid' || o.fulfillmentStatus === 'packed';
+      if (state.filter === 'open') {
+        return o.fulfillmentStatus === 'paid' || o.fulfillmentStatus === 'packed'
+          || o.fulfillmentState === 'unfulfilled' || o.fulfillmentState === 'picking'
+          || o.fulfillmentState === 'packed' || o.fulfillmentState === 'label_created';
+      }
+      if (state.filter === 'paid') return o.fulfillmentStatus === 'paid' || o.fulfillmentState === 'unfulfilled';
+      if (state.filter === 'packed') return o.fulfillmentStatus === 'packed' || o.fulfillmentState === 'packed';
+      if (state.filter === 'shipped') return o.fulfillmentStatus === 'shipped' || o.fulfillmentState === 'in_transit' || o.fulfillmentState === 'handed_off';
+      if (state.filter === 'picked_up') return o.fulfillmentStatus === 'picked_up' || (o.fulfillmentType === 'pickup' && o.fulfillmentState === 'delivered');
       return o.fulfillmentStatus === state.filter;
     });
   }
@@ -213,6 +247,7 @@
     var box = el('div', { class: 'actions' });
     var s = order.fulfillmentStatus;
     box.appendChild(el('button', { type: 'button', class: 'ghost', text: 'Packing slip', onclick: function () { printSlips([order]); } }));
+    box.appendChild(el('button', { type: 'button', text: 'Work order', onclick: function () { openWork(order); } }));
     if (order.fulfillmentType === 'ship') {
       box.appendChild(el('button', { type: 'button', class: 'ghost', text: 'Mailing label', onclick: function () { printMailingLabels([order]); } }));
       box.appendChild(el('button', { type: 'button', class: 'ghost', text: 'Postage', onclick: function () { openShipping(order); } }));
@@ -389,7 +424,7 @@
         el('td', { text: items }),
         el('td', { text: order.fulfillmentType === 'pickup' ? 'Cafe pickup' : 'Ship' }),
         el('td', {}, [el('div', { text: money(order.gross) }), el('div', { class: 'small', text: 'tax ' + money(order.tax) }), order.refunded ? el('div', { class: 'small', text: 'REFUNDED ' + money(order.refunded) }) : null, order.livemode ? null : el('div', { class: 'small', text: 'test mode' })]),
-        el('td', {}, [el('span', { class: 'pill ' + order.fulfillmentStatus, text: label(order.fulfillmentStatus) }), tracking, postage, actorLine(order)]),
+        el('td', {}, [el('span', { class: 'pill ' + (order.fulfillmentState || order.fulfillmentStatus), text: label(order.fulfillmentState || order.fulfillmentStatus) }), tracking, postage, actorLine(order)]),
         el('td', {}, [actionsFor(order)]),
       ]));
     });
@@ -400,6 +435,25 @@
     state.filter = event.target.value;
     resetHiddenConsent();
     renderOrders();
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-queue]'), function (button) {
+    button.addEventListener('click', function () {
+      state.queue = button.getAttribute('data-queue') || '';
+      if (state.queue) state.filter = 'all';
+      document.querySelectorAll('[data-queue]').forEach(function (node) { node.classList.toggle('on', node === button); });
+      if (state.queue) $('[data-filter]').value = 'all';
+      loadOrders();
+    });
+  });
+  $('[data-queue-date]').addEventListener('change', function (event) {
+    state.queueDate = event.target.value;
+    loadOrders();
+  });
+  $('[data-batch-handoff]').addEventListener('click', function () {
+    var note = window.prompt('Acceptance scan note for today’s labeled orders (optional):', '') || '';
+    api('/api/admin/handoff/batch', { method: 'POST', body: { date: state.queueDate || undefined, method: 'USPS drop-off', acceptanceNote: note } })
+      .then(function (json) { alert('Handed off ' + json.handedOff + ' order' + (json.handedOff === 1 ? '' : 's') + '.'); return loadOrders(); })
+      .catch(function (error) { alert(error.message); });
   });
   $('[data-refresh]').addEventListener('click', loadOrders);
   $('[data-print-paid]').addEventListener('click', function () {
@@ -753,16 +807,18 @@
   }
 
   function parcelBody() {
-    return {
-      parcel: {
-        weight: $('[data-ship-weight]').value,
-        mass_unit: $('[data-ship-mass]').value,
-        length: $('[data-ship-length]').value,
-        width: $('[data-ship-width]').value,
-        height: $('[data-ship-height]').value,
-        distance_unit: $('[data-ship-distance]').value,
-      },
+    var parcel = {
+      weight: $('[data-ship-weight]').value,
+      mass_unit: $('[data-ship-mass]').value,
+      length: $('[data-ship-length]').value,
+      width: $('[data-ship-width]').value,
+      height: $('[data-ship-height]').value,
+      distance_unit: $('[data-ship-distance]').value,
     };
+    if ($('[data-ship-lb]').value || $('[data-ship-lb-oz]').value) {
+      parcel.scale = { unit: 'lb_oz', lb: $('[data-ship-lb]').value || 0, oz: $('[data-ship-lb-oz]').value || 0 };
+    }
+    return { parcel: parcel };
   }
 
   function fillParcel(parcel) {
@@ -880,17 +936,42 @@
       if (preset) fillParcel(preset);
     }).catch(function (error) { shippingError(error.message); });
   });
+  function printNativeLabel(orderId) {
+    return api('/api/admin/orders/' + encodeURIComponent(orderId) + '/shipping/reprint', { method: 'POST', body: {} }).then(function () {
+      return fetch(apiBase() + '/api/admin/orders/' + encodeURIComponent(orderId) + '/shipping/label-file', {
+        headers: { Authorization: 'Bearer ' + token() },
+      });
+    }).then(function (res) {
+      if (!res.ok) return res.json().then(function (json) { throw new Error(json.error || 'Could not open the 4×6 label.'); });
+      return res.blob();
+    }).then(function (blob) {
+      var url = URL.createObjectURL(blob);
+      var frame = $('[data-label-frame]');
+      var panel = $('[data-label-print]');
+      frame.src = url;
+      panel.hidden = false;
+      panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      $('[data-label-print-go]').onclick = function () {
+        var win = window.open(url, '_blank', 'noopener');
+        if (win) {
+          win.addEventListener('load', function () { win.print(); });
+        } else {
+          document.body.classList.add('printing-label');
+          window.print();
+          document.body.classList.remove('printing-label');
+        }
+      };
+    });
+  }
+
   $('[data-ship-print]').addEventListener('click', function () {
-    api('/api/admin/orders/' + encodeURIComponent(shippingOrderId) + '/shipping').then(function (view) {
-      var shipment = view.shipment || {};
-      if (shipment.label_url_expired) {
-        return shippingPost('/shipping/label', {}).then(function (fresh) {
-          if (fresh && fresh.shipment && fresh.shipment.label_url) window.open(fresh.shipment.label_url, '_blank', 'noopener');
-        });
-      }
-      if (shipment.label_url) window.open(shipment.label_url, '_blank', 'noopener');
-      else shippingError('No label URL is stored yet.');
-    }).catch(function (error) { shippingError(error.message); });
+    printNativeLabel(shippingOrderId).catch(function (error) { shippingError(error.message); });
+  });
+  $('[data-ship-reprint]').addEventListener('click', function () {
+    printNativeLabel(shippingOrderId).catch(function (error) { shippingError(error.message); });
+  });
+  $('[data-label-print-close]').addEventListener('click', function () {
+    $('[data-label-print]').hidden = true;
   });
   $('[data-ship-refresh-label]').addEventListener('click', function () { shippingPost('/shipping/label', {}); });
   $('[data-ship-reconcile]').addEventListener('click', function () { shippingPost('/shipping/reconcile', {}); });
@@ -899,6 +980,114 @@
     shippingPost('/shipping/refund', {});
   });
   $('[data-ship-refund-refresh]').addEventListener('click', function () { shippingPost('/shipping/refund/refresh', {}); });
+
+  function workError(message) {
+    var node = $('[data-work-error]');
+    if (node) node.textContent = message || '';
+  }
+
+  function workPost(path, body) {
+    workError('');
+    return api('/api/admin/orders/' + encodeURIComponent(state.workId) + path, { method: 'POST', body: body || {} })
+      .then(function (order) { renderWork(order); return loadOrders().then(function () { return order; }); })
+      .catch(function (error) { workError(error.message); });
+  }
+
+  function renderWork(order) {
+    if (!order) return;
+    $('[data-work-panel]').hidden = false;
+    $('[data-work-order]').textContent = shortId(order.id);
+    $('[data-work-state]').textContent = 'State: ' + label(stateOf(order))
+      + (order.fulfillmentType === 'pickup' ? ' · cafe pickup' : ' · ship');
+    var box = $('[data-work-verify]');
+    box.textContent = '';
+    var lines = (order.fulfillment && order.fulfillment.verification && order.fulfillment.verification.lines) || order.lines || [];
+    (order.lines || []).forEach(function (line) {
+      var verified = lines.find(function (row) { return row.variantId === line.variantId; }) || {};
+      var qty = el('input', { type: 'number', min: '0', value: verified.verifiedQty != null ? String(verified.verifiedQty) : '', 'aria-label': 'Counted quantity for ' + line.sku });
+      box.appendChild(el('div', { class: 'verify-row' }, [
+        el('strong', { text: line.qty + ' × ' + (line.sku || line.variantId) }),
+        el('span', { class: 'small', text: line.product }),
+        qty,
+        el('button', { type: 'button', text: verified.matched ? 'Verified' : 'Confirm count', onclick: function () {
+          workPost('/fulfillment/verify', { lines: [{ variantId: line.variantId, verifiedQty: Number(qty.value) }] });
+        } }),
+      ]));
+    });
+    var progress = order.fulfillment && order.fulfillment.verification;
+    $('[data-work-progress]').textContent = progress
+      ? ('Verified ' + progress.verified + ' of ' + progress.total + (progress.complete ? ' · ready to pack' : ''))
+      : '';
+    var audit = $('[data-work-audit]');
+    audit.textContent = '';
+    ((order.fulfillment && order.fulfillment.auditLog) || []).slice().reverse().forEach(function (row) {
+      audit.appendChild(el('li', { text: when(new Date(row.at).toISOString()) + ' · ' + (row.by || '') + ' · ' + row.action + (row.note ? ' · ' + row.note : '') }));
+    });
+    api('/api/admin/package-presets').then(function (json) {
+      var select = $('[data-work-preset]');
+      select.textContent = '';
+      (json.presets || []).forEach(function (preset) {
+        select.appendChild(el('option', { value: preset.id, text: preset.label }));
+      });
+    }).catch(function () {});
+  }
+
+  function openWork(order) {
+    if (!order || !order.id) return;
+    state.workId = order.id;
+    workError('');
+    api('/api/admin/orders/' + encodeURIComponent(order.id)).then(renderWork).catch(function (error) { workError(error.message); });
+  }
+
+  $('[data-work-close]').addEventListener('click', function () {
+    $('[data-work-panel]').hidden = true;
+    state.workId = null;
+  });
+  $('[data-work-start]').addEventListener('click', function () { workPost('/fulfillment/transition', { status: 'picking' }); });
+  $('[data-work-pack]').addEventListener('click', function () { workPost('/fulfillment/transition', { status: 'packed' }); });
+  $('[data-work-label-created]').addEventListener('click', function () { workPost('/fulfillment/transition', { status: 'label_created' }); });
+  $('[data-work-transit]').addEventListener('click', function () { workPost('/fulfillment/transition', { status: 'in_transit' }); });
+  $('[data-work-delivered]').addEventListener('click', function () { workPost('/fulfillment/transition', { status: 'delivered' }); });
+  $('[data-work-exception]').addEventListener('click', function () {
+    var note = window.prompt('Exception reason:');
+    if (note) workPost('/fulfillment/transition', { status: 'exception', note: note });
+  });
+  $('[data-work-override]').addEventListener('click', function () {
+    var reason = window.prompt('Why override SKU verification?');
+    if (reason) workPost('/fulfillment/override-verify', { reason: reason });
+  });
+  $('[data-work-slip]').addEventListener('click', function () {
+    api('/api/admin/orders/' + encodeURIComponent(state.workId) + '/packing-slip').then(function (slip) {
+      var order = state.orders.find(function (row) { return row.id === state.workId; });
+      printSlips([order || { id: slip.orderId, lines: slip.lines, fulfillmentType: slip.fulfillmentType, customerName: slip.customerName, date: slip.date, shippingAddress: {} }]);
+    }).catch(function (error) { workError(error.message); });
+  });
+  $('[data-work-save-package]').addEventListener('click', function () {
+    var unit = $('[data-work-scale-unit]').value;
+    var scale = unit === 'g' ? { unit: 'g', grams: $('[data-work-g]').value }
+      : unit === 'lb_oz' ? { unit: 'lb_oz', lb: $('[data-work-lb]').value || 0, oz: $('[data-work-oz]').value || 0 }
+        : { unit: 'oz', weight: $('[data-work-oz]').value };
+    workPost('/fulfillment/package', { presetId: $('[data-work-preset]').value, scale: scale });
+  });
+  $('[data-work-postage]').addEventListener('click', function () {
+    var order = state.orders.find(function (row) { return row.id === state.workId; });
+    if (order) openShipping(order);
+  });
+  $('[data-work-print-label]').addEventListener('click', function () {
+    printNativeLabel(state.workId).catch(function (error) { workError(error.message); });
+  });
+  $('[data-work-reprint]').addEventListener('click', function () {
+    printNativeLabel(state.workId).catch(function (error) { workError(error.message); });
+  });
+  $('[data-work-handoff]').addEventListener('click', function () {
+    workPost('/fulfillment/handoff', {
+      method: $('[data-work-handoff-method]').value,
+      acceptanceNote: $('[data-work-handoff-note]').value,
+    });
+  });
+  $('[data-work-note]').addEventListener('click', function () {
+    workPost('/fulfillment/note', { note: $('[data-work-handoff-note]').value });
+  });
 
   if (token()) signedIn(); else signOut();
 })();

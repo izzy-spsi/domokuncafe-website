@@ -348,6 +348,7 @@ function createShippingService({ inventory, config, provider, options = {} }) {
       next.actual_label_cost_cents = cost;
       next.currency = String(rateObj.currency || rate.currency || 'USD').toUpperCase();
       next.transaction_created = transaction.object_created || next.transaction_created || null;
+      next.label_file_type = transaction.label_file_type || next.label_file_type || config.labelFileType;
       next.error = null;
       next.error_code = null;
       next.updated_at = at;
@@ -572,6 +573,50 @@ function createShippingService({ inventory, config, provider, options = {} }) {
     return reconcileUnlocked(reservationId, actor);
   }
 
+  async function reprintLabel(reservationId, actor) {
+    configuredOrThrow();
+    const reservation = shipOrder(reservationId);
+    const current = currentOf(reservation);
+    if (!current || !current.transaction_id || (current.status !== 'purchased' && current.status !== 'refund_queued')) {
+      throw httpError(409, 'This order has no purchased label to reprint.');
+    }
+    const view = (!current.label_url || labelUrlExpired(current.label_url, now()))
+      ? await refreshLabel(reservationId, actor)
+      : shippingView(reservation, now());
+    await save(reservationId, (shipping) => {
+      shipping.current.updated_at = now();
+      audit(shipping.current, shipping.current.status, 'label reprinted without repurchase', actor);
+      return shipping;
+    });
+    return Object.assign(shippingView(inventory.get(reservationId), now()), {
+      reprinted: true,
+      purchasedAgain: false,
+      labelFileType: (currentOf(inventory.get(reservationId)) && currentOf(inventory.get(reservationId)).label_file_type) || config.labelFileType,
+      print: {
+        pageSize: '4x6',
+        confirmInBrowser: true,
+        helper: 'Your browser or AirPrint dialog will ask you to confirm the Rollo printer and 4×6 paper size. Printing is never silent.',
+      },
+      shipment: view.shipment,
+    });
+  }
+
+  async function fetchLabelPdf(reservationId, actor, fetchImpl) {
+    const reprinted = await reprintLabel(reservationId, actor);
+    const url = reprinted.shipment && reprinted.shipment.label_url;
+    if (!url) throw httpError(409, 'This order has no label file to print.');
+    const getter = fetchImpl || options.fetchLabel || globalThis.fetch;
+    if (typeof getter !== 'function') throw httpError(503, 'Cannot download the label file on this shop server.');
+    const response = await getter(url);
+    if (!response || !response.ok) throw httpError(502, 'Could not download the purchased label file.');
+    const buffer = Buffer.from(await response.arrayBuffer());
+    return {
+      buffer,
+      contentType: (response.headers && response.headers.get && response.headers.get('content-type')) || 'application/pdf',
+      view: reprinted,
+    };
+  }
+
   async function refreshLabel(reservationId, actor) {
     configuredOrThrow();
     const reservation = shipOrder(reservationId);
@@ -675,6 +720,8 @@ function createShippingService({ inventory, config, provider, options = {} }) {
     purchase,
     reconcile,
     refreshLabel,
+    reprintLabel,
+    fetchLabelPdf,
     refund,
     refreshRefund,
   };
