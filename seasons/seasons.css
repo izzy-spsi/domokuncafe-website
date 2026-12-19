@@ -1,0 +1,376 @@
+/* Shared Festive Layer for guest pages. All rules gated by data-season. */
+:root { --pine: #1F4D3A; }
+
+.holiday-lights,
+.holiday-sleigh-track,
+.holiday-page-art,
+.holiday-winter-scarf,
+.hero-snowglobe,
+.bday-page-art,
+.bday-bunting,
+.bday-balloons,
+.bday-footer-band {
+  display: none;
+}
+
+html[data-season="christmas"] .holiday-lights {
+  display: block;
+  height: 46px;
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  top: 0;
+  z-index: 3;
+}
+.holiday-lights__svg {
+  display: block;
+  filter: drop-shadow(0 0 6px rgba(255, 209, 102, .28));
+  height: 100%;
+  overflow: visible;
+  width: 100%;
+}
+.holiday-lights__bulb {
+  animation: holiday-twinkle 2.8s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes holiday-twinkle {
+  0%, 100% { opacity: .72; }
+  50% { opacity: 1; }
+}
+
+html[data-season="christmas"] .ev-hero,
+html[data-season="christmas"] .vp-hero,
+html[data-season="christmas"] .community-hero {
+  overflow: visible;
+  padding-top: 4.6rem;
+  position: relative;
+}
+html[data-season="christmas"] .ev-hero h1,
+html[data-season="christmas"] .vp-hero h1,
+html[data-season="christmas"] .community-hero h1 {
+  max-width: calc(100% - 6.5rem);
+}
+
+html[data-season="christmas"] .holiday-page-art {
+  display: block;
+  height: auto;
+  pointer-events: none;
+  position: absolute;
+  right: max(.8rem, calc((100% - 1180px) / 2));
+  top: 2.7rem;
+  width: 78px;
+  z-index: 2;
+}
+html[data-season="christmas"] .holiday-page-art--jump {
+  width: 72px;
+}
+html[data-season="christmas"] .holiday-page-art--icon {
+  width: 52px;
+}
+
+html[data-season="christmas"] .ev-card:has(time[datetime^="2026-12"]) {
+  background: rgba(31, 77, 58, .06);
+  border: 1.5px solid var(--pine);
+  border-radius: 1rem;
+  margin: .4rem 0;
+  padding-left: .85rem;
+  padding-right: .85rem;
+}
+html[data-season="christmas"] .ev-card:has(time[datetime^="2026-12"]) .ev-card__date {
+  background: var(--pine);
+}
+html[data-season="christmas"] .cal-card {
+  border-color: rgba(31, 77, 58, .35);
+  box-shadow: 0 0 0 1px rgba(255, 209, 102, .35), var(--shadow);
+}
+
+html[data-season="christmas"] .vp-card {
+  border-top: 3px solid var(--pine);
+  position: relative;
+}
+html[data-season="christmas"] .holiday-lights--card {
+  height: 28px;
+  left: .6rem;
+  right: .6rem;
+  top: -.7rem;
+}
+
+html[data-season="christmas"] .site-footer,
+html[data-season="christmas"] .community-foot {
+  overflow: hidden;
+  padding-top: 9.4rem;
+  position: relative;
+}
+html[data-season="christmas"] .holiday-sleigh-track {
+  display: block;
+  height: 138px;
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  top: .45rem;
+}
+.holiday-sleigh { display: block; height: auto; width: 100%; }
+html[data-season="christmas"] .holiday-sleigh-track__mover {
+  animation: holiday-sleigh-glide 22s linear infinite;
+  display: block;
+  left: 0;
+  position: absolute;
+  top: 0;
+  width: min(270px, 40vw);
+}
+.holiday-sleigh-track__spark {
+  background: #FFF8E7;
+  border-radius: 50%;
+  box-shadow: 0 0 8px 2px rgba(255, 209, 102, .55);
+  height: 4px;
+  position: absolute;
+  width: 4px;
+}
+.holiday-sleigh-track__spark--1 { left: -18px; top: 28px; }
+.holiday-sleigh-track__spark--2 { left: -34px; top: 46px; }
+.holiday-sleigh-track__spark--3 { left: -12px; top: 62px; }
+@keyframes holiday-sleigh-glide {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(calc(100vw - 100%)); }
+}
+
+html[data-season="christmas"] .hero-snowglobe {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  display: block;
+  padding: 0;
+  position: absolute;
+  right: max(.8rem, calc((100% - 640px) / 2));
+  top: 2.6rem;
+  width: 118px;
+  z-index: 2;
+}
+.hero-snowglobe__art { display: block; height: auto; width: 100%; }
+.hero-snowglobe__hint {
+  background: rgba(31, 77, 58, .88);
+  border-radius: 999px;
+  color: #F5EDD8;
+  display: block;
+  font: 700 .68rem/1.2 "DM Sans", system-ui, sans-serif;
+  margin: .25rem auto 0;
+  padding: .18rem .5rem;
+  width: max-content;
+}
+.hero-snowglobe__speech {
+  background: #FFF8E7;
+  border: 2px solid #1F4D3A;
+  border-radius: 1rem;
+  color: #1F4D3A;
+  font: 700 1.05rem/1 "Darumadrop One", "Trebuchet MS", cursive;
+  left: 50%;
+  opacity: 0;
+  padding: .35rem .7rem .4rem;
+  pointer-events: none;
+  position: absolute;
+  top: -.2rem;
+  transform: translate(-50%, -100%);
+  transition: opacity .25s ease;
+}
+.hero-snowglobe__speech.is-visible { opacity: 1; }
+.hero-snowglobe.is-shaking .hero-snowglobe__art {
+  animation: holiday-globe-shake 3s ease-in-out;
+  transform-origin: 50% 80%;
+}
+@keyframes holiday-globe-shake {
+  0%, 100% { transform: rotate(0deg); }
+  12% { transform: rotate(-7deg); }
+  24% { transform: rotate(6deg); }
+  36% { transform: rotate(-5deg); }
+  48% { transform: rotate(4deg); }
+  60% { transform: rotate(-3deg); }
+  72% { transform: rotate(2deg); }
+  84% { transform: rotate(-1deg); }
+}
+
+html[data-season="winter"] .holiday-winter-scarf {
+  display: block;
+  height: auto;
+  pointer-events: none;
+  position: absolute;
+  right: max(.8rem, calc((100% - 1180px) / 2));
+  top: 1.1rem;
+  width: 68px;
+  z-index: 2;
+}
+html[data-season="winter"] .ev-hero,
+html[data-season="winter"] .vp-hero,
+html[data-season="winter"] .community-hero {
+  position: relative;
+}
+html[data-season="winter"] .ev-hero h1,
+html[data-season="winter"] .vp-hero h1,
+html[data-season="winter"] .community-hero h1 {
+  max-width: calc(100% - 5.5rem);
+}
+html[data-season="winter"] .vp-card,
+html[data-season="winter"] .cal-card {
+  border-color: rgba(31, 77, 58, .4);
+}
+
+.community-hero { padding: 3.2rem 0 1rem; position: relative; }
+html[data-season="christmas"] .community-hero .hero-snowglobe {
+  margin: 3.4rem auto 0;
+  position: relative;
+  right: auto;
+  top: auto;
+}
+html[data-season="christmas"] .community-hero h1 { max-width: none; }
+html[data-season="christmas"] .community-hero > div { margin-top: 1.2rem !important; }
+.community-foot {
+  background: #4A250D;
+  color: #F9EBDD;
+  display: none;
+  margin-top: 3rem;
+  padding: 2rem 1.25rem 1.4rem;
+  text-align: center;
+}
+html[data-season="christmas"] .community-foot { display: block; }
+
+@media (max-width: 700px) {
+  html[data-season="christmas"] .holiday-lights { height: 38px; }
+  html[data-season="christmas"] .holiday-page-art,
+  html[data-season="christmas"] .hero-snowglobe {
+    top: 2.45rem;
+    width: 62px;
+  }
+  html[data-season="christmas"] .hero-snowglobe { width: 84px; }
+  html[data-season="christmas"] .holiday-sleigh-track__mover {
+    animation: none;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(240px, 78vw);
+  }
+  html[data-season="winter"] .holiday-winter-scarf { width: 56px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .holiday-lights__bulb,
+  .hero-snowglobe.is-shaking .hero-snowglobe__art,
+  html[data-season="christmas"] .holiday-sleigh-track__mover {
+    animation: none !important;
+  }
+  html[data-season="christmas"] .holiday-sleigh-track__mover {
+    left: 50%;
+    transform: translateX(-50%);
+  }
+}
+
+html[data-season="birthday"] .bday-bunting {
+  display: block;
+  height: 50px;
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  top: 0;
+  z-index: 3;
+}
+html[data-season="birthday"] .bday-bunting svg { display: block; height: 100%; width: 100%; }
+html[data-season="birthday"] .ev-hero,
+html[data-season="birthday"] .vp-hero,
+html[data-season="birthday"] .community-hero {
+  overflow: visible;
+  padding-top: 4.8rem;
+  position: relative;
+}
+html[data-season="birthday"] .ev-hero h1,
+html[data-season="birthday"] .vp-hero h1,
+html[data-season="birthday"] .community-hero h1 {
+  max-width: calc(100% - 7.5rem);
+}
+html[data-season="birthday"] .bday-page-art {
+  display: block;
+  height: auto;
+  pointer-events: none;
+  position: absolute;
+  right: max(.8rem, calc((100% - 1180px) / 2));
+  top: 2.8rem;
+  width: auto;
+  z-index: 2;
+}
+html[data-season="birthday"] .bday-page-art--hat { height: 168px; }
+html[data-season="birthday"] .bday-page-art--jump { height: 92px; }
+html[data-season="birthday"] .bday-page-art--midair { height: 88px; }
+html[data-season="birthday"] .bday-balloons {
+  display: block;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  position: absolute;
+  z-index: 1;
+}
+html[data-season="birthday"] .bday-balloon {
+  animation: bday-float 5.6s ease-in-out infinite;
+  display: block;
+  position: absolute;
+  width: 30px;
+}
+html[data-season="birthday"] .bday-balloon svg { display: block; height: auto; width: 100%; }
+html[data-season="birthday"] .bday-balloon--1 { left: 1%; top: 22%; }
+html[data-season="birthday"] .bday-balloon--2 { animation-delay: -1.4s; left: 6%; top: 48%; width: 24px; }
+html[data-season="birthday"] .bday-balloon--3 { animation-delay: -2.2s; right: 8%; top: 18%; }
+html[data-season="birthday"] .bday-balloon--4 { animation-delay: -.8s; right: 14%; top: 46%; width: 22px; }
+@keyframes bday-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -10px, 0); }
+}
+html[data-season="birthday"] .site-footer,
+html[data-season="birthday"] .community-foot {
+  overflow: hidden;
+  padding-top: 11.2rem;
+  position: relative;
+}
+html[data-season="birthday"] .community-foot { display: block; }
+html[data-season="birthday"] .bday-footer-band {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: .3rem;
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  top: .5rem;
+}
+html[data-season="birthday"] .bday-footer-band img {
+  display: block;
+  height: 104px;
+  object-fit: contain;
+  width: auto;
+}
+html[data-season="birthday"] .bday-footer-band p {
+  color: #F5EDD8;
+  font-size: .82rem;
+  font-weight: 700;
+  margin: 0;
+  text-align: center;
+}
+html[data-season="birthday"] .community-hero .bday-page-art {
+  margin: 3.2rem auto 0;
+  position: relative;
+  right: auto;
+  top: auto;
+}
+html[data-season="birthday"] .community-hero h1 { max-width: none; }
+
+@media (max-width: 700px) {
+  html[data-season="birthday"] .bday-bunting { height: 40px; }
+  html[data-season="birthday"] .bday-page-art--hat { height: 128px; }
+  html[data-season="birthday"] .bday-page-art--jump,
+  html[data-season="birthday"] .bday-page-art--midair { height: 72px; }
+  html[data-season="birthday"] .bday-footer-band img { height: 88px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-season="birthday"] .bday-balloon { animation: none !important; }
+}
