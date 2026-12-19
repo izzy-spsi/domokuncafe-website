@@ -111,16 +111,32 @@ function shipToCityState(reservation) {
   return { city, state };
 }
 
+function publicShippingLabel(reservation) {
+  const current = reservation.shipping && reservation.shipping.current;
+  if (!current) return null;
+  return {
+    status: current.status || null,
+    trackingNumber: current.tracking_number || null,
+    carrier: current.carrier || null,
+    service: current.service || null,
+    actualLabelCostCents: current.actual_label_cost_cents != null ? current.actual_label_cost_cents : null,
+    mode: current.mode || null,
+  };
+}
+
 function publicOrder(reservation) {
   const order = reservation.order || {};
   const fulfillment = reservation.fulfillment || null;
+  const label = publicShippingLabel(reservation);
   const tracking = fulfillment && fulfillment.tracking
     ? {
       number: fulfillment.tracking.number || null,
       carrier: fulfillment.tracking.carrier || null,
       at: iso(fulfillment.tracking.at),
     }
-    : null;
+    : (label && label.trackingNumber
+      ? { number: label.trackingNumber, carrier: label.carrier, at: null }
+      : null);
   const paid = reservation.status === 'fulfilled';
   return {
     id: reservation.id,
@@ -144,6 +160,7 @@ function publicOrder(reservation) {
     },
     fulfillmentStatus: paid ? ((fulfillment && fulfillment.status) || 'paid') : null,
     tracking,
+    shippingLabel: label,
     stripeSessionId: reservation.sessionId || order.sessionId || null,
     stripePaymentIntentId: order.paymentIntentId || null,
     customerName: order.customerName || '',

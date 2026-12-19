@@ -138,7 +138,7 @@ Notify-me addresses are only in the notify file. Nothing sends mail yet. Read th
 7. Set `window.DOMO_SHOP_API_BASE` in `shop/config.js` to the Railway origin before the shop is served from GitHub Pages.
 8. Replace `/shop/img/keychain-pink.jpg` and `/shop/img/keychain-white-chef.jpg` (see `shop/README.md`) and remove the placeholder labels.
 9. Read the draft returns page (`/shop/returns/`) and the privacy page before calling them final. The returns page is marked draft in the UI.
-10. USPS labels are not bought by this server. The checkout line is the customer-facing promise. Buy postage when you pack.
+10. Customer checkout still charges $4.95 shipping (or free on 2 to 5 sets). Carrier labels can be bought from staff admin through Shippo. See `README-shipping.md`. The checkout line stays the customer-facing promise and is stored separately from the actual label cost.
 11. Keep a single replica. Hand-editing `inventory.json` while an order is in flight can race the next write. The first run starts at 50 cafe and 50 home per variant the first time the file is missing. Deleting the file resets stock.
 12. Stay on test keys until a real card should be charged. Live mode needs `STRIPE_ALLOW_LIVE=true`, a live secret key, and a live webhook secret.
 13. Bootstrap the first admin, then add staff. See below.

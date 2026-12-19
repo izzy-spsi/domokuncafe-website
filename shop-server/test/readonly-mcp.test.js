@@ -97,6 +97,9 @@ function assertNoSecrets(raw) {
     'hidden-admin@domokuncafe.com',
     'sk_test_',
     'whsec_',
+    'shippo_test_',
+    'label_url',
+    'https://deliver.goshippo.com/secret-label.pdf',
   ]) {
     assert.equal(text.includes(secret), false, 'response leaked ' + secret);
   }
@@ -137,6 +140,23 @@ async function seedShop(inventory) {
     financials: { chargeId: 'ch_readonly', amountRefunded: 0, stripeFee: 109, net: 2489 },
   }));
   await inventory.setFulfillmentStatus(paid.id, { status: 'packed', by: 'admin' });
+  const stored = inventory.get(paid.id);
+  stored.shipping = {
+    current: {
+      status: 'purchased',
+      tracking_number: '9400111899223334445566',
+      carrier: 'USPS',
+      service: 'Ground Advantage',
+      actual_label_cost_cents: 612,
+      mode: 'test',
+      label_url: 'https://deliver.goshippo.com/secret-label.pdf',
+      address_to: { street1: '10 Oak St', city: 'Irvine', state: 'CA', zip: '92618' },
+    },
+    history: [],
+  };
+  const data = inventory.read();
+  data.reservations[paid.id] = stored;
+  inventory.write(data);
 
   const held = await inventory.reserve({
     items: [{ variantId: 'white-chef', qty: 1 }],
@@ -254,7 +274,10 @@ test('GET /api/ro endpoints return sanitized shop data and reject writes', async
     assert.equal(order.items[0].qty, 2);
     assert.equal(order.fulfillmentStatus, 'packed');
     assert.equal(order.totals.totalCents, 2598);
+    assert.equal(order.shippingLabel.actualLabelCostCents, 612);
+    assert.equal(order.shippingLabel.trackingNumber, '9400111899223334445566');
     assert.equal(orders.raw.includes('10 Oak St'), false);
+    assert.equal(orders.raw.includes('secret-label.pdf'), false);
     assert.equal(orders.raw.includes('+15555550123'), false);
     assert.equal(orders.raw.includes('cart-paid-token'), false);
     assert.equal(orders.raw.includes('checkout.stripe.com'), false);

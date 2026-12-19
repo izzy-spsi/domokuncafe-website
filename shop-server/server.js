@@ -20,6 +20,9 @@ const { snapshotFromSession, financialsFromPaymentIntent, exportRow } = require(
 const { createAdminRouter } = require('./admin');
 const { Users } = require('./users');
 const { createReadonlyAccess } = require('./readonly-api');
+const { loadShippingConfig, publicShippingConfig } = require('./shipping/config');
+const { createShippingProvider } = require('./shipping/provider');
+const { createShippingService } = require('./shipping/service');
 const {
   PRICE_CENTS,
   VARIANTS,
@@ -163,6 +166,29 @@ function createApp(options = {}) {
     apiKey: resendApiKey,
     from: orderEmailFrom,
   }, payload)));
+  const shippingConfig = loadShippingConfig(Object.assign({}, options.shipping || {}, {
+    token: options.shipping && options.shipping.token != null
+      ? options.shipping.token
+      : (options.shippoToken != null ? options.shippoToken : undefined),
+  }));
+  let shipping = null;
+  try {
+    const shippingProvider = createShippingProvider(shippingConfig, {
+      provider: options.shippingProvider,
+      fetch: options.shippingFetch || (options.shipping && options.shipping.fetch),
+      baseUrl: options.shipping && options.shipping.baseUrl,
+    });
+    shipping = createShippingService({
+      inventory,
+      config: shippingConfig,
+      provider: shippingProvider,
+      options: {
+        now: options.shippingNow || (options.shipping && options.shipping.now),
+      },
+    });
+  } catch (error) {
+    shipping = null;
+  }
 
   const cartChains = new Map();
   const app = express();
@@ -244,6 +270,7 @@ function createApp(options = {}) {
         automaticTax,
         publicSiteUrl,
         admin: adminToken.length >= 24,
+        shipping: publicShippingConfig(shippingConfig),
       }, pauseFields));
     }
     const inventoryStatus = inventoryState();
@@ -254,6 +281,7 @@ function createApp(options = {}) {
       automaticTax,
       publicSiteUrl,
       admin: adminToken.length >= 24,
+      shipping: publicShippingConfig(shippingConfig),
     };
     if (inventory.salesPaused) Object.assign(body, { sellable: false }, pauseFields);
     else if (inventory.sharedStock) Object.assign(body, pauseFields);
@@ -303,6 +331,7 @@ function createApp(options = {}) {
     refreshOrder,
     exportRow,
     users,
+    shipping,
   }));
 
   app.post('/api/notify', async (req, res, next) => {
@@ -734,7 +763,7 @@ function snapshotShipToComplete(snapshot) {
     }
   }
 
-  return { app, inventory, notify, sweep, handleStripeEvent, publicSiteUrl };
+  return { app, inventory, notify, sweep, handleStripeEvent, publicSiteUrl, shipping };
 }
 
 function publicSession(session) {
