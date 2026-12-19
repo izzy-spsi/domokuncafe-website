@@ -184,11 +184,29 @@
 
 /**
  * Festive Layer season toggle shared by guest pages.
- * Default for this review: christmas. Override with ?season=christmas|winter|off.
+ * Default: christmas, except December 22, 2026 Pacific when birthday turns on,
+ * then christmas again on December 23–25. Override with ?season=birthday|christmas|winter|off.
  */
 (function () {
-  var allowed = { christmas: true, winter: true, off: true };
-  var season = 'christmas';
+  var TIME_ZONE = 'America/Los_Angeles';
+  var allowed = { birthday: true, christmas: true, winter: true, off: true };
+
+  function laToday() {
+    try {
+      var parts = new Intl.DateTimeFormat('en-US', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+      var map = {};
+      parts.forEach(function (p) { map[p.type] = p.value; });
+      return map.year + '-' + map.month + '-' + map.day;
+    } catch (e) {
+      return new Date(Date.now() - 8 * 3600e3).toISOString().slice(0, 10);
+    }
+  }
+
+  function scheduledSeason() {
+    return laToday() === '2026-12-22' ? 'birthday' : 'christmas';
+  }
+
+  var season = scheduledSeason();
   try {
     var requested = (new URLSearchParams(location.search).get('season') || '').toLowerCase();
     if (allowed[requested]) season = requested;
@@ -207,7 +225,54 @@
     return '<g class="holiday-lights__bulb" style="animation-delay:' + delay + 's"><circle cx="' + x + '" cy="37" r="9" fill="' + color + '" opacity=".28"/><ellipse cx="' + x + '" cy="37" rx="4.4" ry="6.2" fill="' + color + '"/></g>';
   }
 
+  function buntingSvg() {
+    var colors = ['#CC2222', '#F5EDD8', '#E6B84C', '#4EA8DE'];
+    var flags = '';
+    for (var i = 0; i < 16; i++) {
+      var x = 20 + i * 74;
+      flags += '<polygon points="' + x + ',10 ' + (x + 28) + ',10 ' + (x + 14) + ',42" fill="' + colors[i % 4] + '"/>';
+    }
+    return '<svg viewBox="0 0 1200 52" preserveAspectRatio="none" aria-hidden="true" focusable="false">' +
+      '<path d="M0 10 Q 300 28 600 10 T 1200 10" fill="none" stroke="#8B4513" stroke-width="2.2"/>' +
+      flags + '</svg>';
+  }
+
+  function balloonsHtml() {
+    function balloon(cls, fill) {
+      return '<span class="bday-balloon ' + cls + '"><svg viewBox="0 0 32 48" aria-hidden="true"><ellipse cx="16" cy="16" rx="12" ry="15" fill="' + fill + '"/><path d="M16 31 L16 46" stroke="#8B4513" stroke-width="1.4"/><polygon points="13,31 19,31 16,35" fill="' + fill + '"/></svg></span>';
+    }
+    return balloon('bday-balloon--1', '#CC2222') + balloon('bday-balloon--2', '#E6B84C') +
+      balloon('bday-balloon--3', '#4EA8DE') + balloon('bday-balloon--4', '#F5EDD8');
+  }
+
+  function decorateBirthday() {
+    if (document.documentElement.getAttribute('data-season') !== 'birthday') return;
+    var hero = document.querySelector('.ev-hero, .vp-hero, .community-hero');
+    if (hero && !hero.querySelector('.bday-bunting')) {
+      var bunting = document.createElement('div');
+      bunting.className = 'bday-bunting';
+      bunting.setAttribute('aria-hidden', 'true');
+      bunting.innerHTML = buntingSvg();
+      hero.insertBefore(bunting, hero.firstChild);
+    }
+    if (hero && !hero.querySelector('.bday-balloons')) {
+      var balloons = document.createElement('div');
+      balloons.className = 'bday-balloons';
+      balloons.setAttribute('aria-hidden', 'true');
+      balloons.innerHTML = balloonsHtml();
+      hero.appendChild(balloons);
+    }
+    var footer = document.querySelector('.site-footer, .community-foot');
+    if (footer && !footer.querySelector('.bday-footer-band')) {
+      var band = document.createElement('div');
+      band.className = 'bday-footer-band';
+      band.innerHTML = '<img src="/assets/birthday/domo-band.png" alt="Domo Band with Domo on guitar, Tashanna on sax, and Mr. Usaji on bass" width="855" height="560"><p>28 years of Domo (1998–2026). Celebrate with us at Domo Cafe.</p>';
+      footer.insertBefore(band, footer.firstChild);
+    }
+  }
+
   function decorate() {
+    decorateBirthday();
     if (document.documentElement.getAttribute('data-season') !== 'christmas' &&
         document.documentElement.getAttribute('data-season') !== 'winter') return;
     if (!document.querySelector('.ev-hero, .vp-hero, .community-hero')) return;

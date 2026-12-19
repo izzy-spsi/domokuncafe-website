@@ -20,6 +20,19 @@ schedule. Right now there is one theme: **Domoween**, **October 1 – November 1
   the empty `<div id="season-slot">` at the top of `<main>` and hides the
   regular photo hero while it's active.
 
+## Festive Layer (`data-season`)
+
+Guest pages also switch a lighter overlay with `data-season`:
+
+| Mode | When |
+| --- | --- |
+| `christmas` | Default, including December 23–25, 2026 Pacific |
+| `birthday` | December 22, 2026, 00:00–23:59 Pacific |
+| `winter` | Preview only |
+| `off` | Preview only |
+
+`?season=birthday|christmas|winter|off` always wins over the calendar.
+
 ## Preview (for Izzy / staff)
 
 Add one of these to the end of the site address:

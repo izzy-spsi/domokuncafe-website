@@ -477,3 +477,382 @@ html[data-season="christmas"] #birthday-breakfast { scroll-margin-top: 6.5rem; }
     transform: translateX(-50%);
   }
 }
+
+/* 28th birthday takeover: hidden unless data-season="birthday" */
+.bday-bunting,
+.bday-balloons,
+.bday-hero-party,
+.bday-party-strip,
+.bday-footer-band,
+.bday-confetti {
+  display: none;
+}
+
+html[data-season="birthday"] .hero__mascot { display: none; }
+html[data-season="birthday"] .hero { overflow: hidden; }
+
+html[data-season="birthday"] .bday-bunting {
+  display: block;
+  height: 58px;
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  top: 0;
+  z-index: 4;
+}
+.bday-bunting svg { display: block; height: 100%; width: 100%; }
+
+html[data-season="birthday"] .bday-balloons {
+  display: block;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  position: absolute;
+  z-index: 2;
+}
+.bday-balloon {
+  animation: bday-float 5.6s ease-in-out infinite;
+  display: block;
+  position: absolute;
+  width: 34px;
+}
+.bday-balloon svg { display: block; height: auto; width: 100%; }
+.bday-balloon--1 { left: 1.2%; top: 18%; }
+.bday-balloon--2 { animation-delay: -1.4s; left: 6.4%; top: 38%; width: 28px; }
+.bday-balloon--3 { animation-delay: -2.2s; right: 2%; top: 16%; width: 32px; }
+.bday-balloon--4 { animation-delay: -.8s; right: 7.2%; top: 42%; width: 26px; }
+.bday-balloons.is-rising .bday-balloon { animation: bday-rise 2s ease-out forwards; }
+@keyframes bday-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -12px, 0); }
+}
+@keyframes bday-rise {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { opacity: .2; transform: translate3d(0, -90px, 0); }
+}
+
+html[data-season="birthday"] .bday-hero-party {
+  align-items: flex-end;
+  display: flex;
+  gap: .35rem;
+  pointer-events: none;
+  position: absolute;
+  right: max(.7rem, calc((100% - 1180px) / 2));
+  top: 4.1rem;
+  width: max-content;
+  z-index: 3;
+}
+.bday-hero-party__stack,
+.bday-hero-party__domo-wrap { flex: 0 0 auto; }
+.bday-hero-party__cake,
+.bday-hero-party__blow,
+.bday-cake { pointer-events: auto; }
+.bday-badge {
+  background: #CC2222;
+  border: 2px solid #E6B84C;
+  border-radius: 999px;
+  color: #F5EDD8;
+  display: inline-block;
+  font: 700 .68rem/1.2 "DM Sans", system-ui, sans-serif;
+  letter-spacing: .06em;
+  margin: 0 0 1.05rem;
+  padding: .28rem .7rem;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.bday-hero-party__stack {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+}
+.bday-cake {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  display: block;
+  padding: 1.35rem 0 0;
+  position: relative;
+  width: 188px;
+}
+.bday-cake svg { display: block; height: auto; width: 100%; }
+.bday-cake__num {
+  align-items: center;
+  background: #E6B84C;
+  border: 3px solid #F5EDD8;
+  border-radius: 50%;
+  color: #4A250D;
+  display: flex;
+  font: 700 1.2rem/1 "Darumadrop One", "Trebuchet MS", cursive;
+  height: 38px;
+  justify-content: center;
+  left: 50%;
+  position: absolute;
+  top: 68%;
+  transform: translate(-50%, -50%);
+  width: 38px;
+  z-index: 2;
+}
+.bday-candles {
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+}
+.bday-candle {
+  height: 28px;
+  position: absolute;
+  transform: translate(-50%, -100%);
+  width: 7px;
+}
+.bday-candle__stick {
+  background: var(--candle, #CC2222);
+  border-radius: 2px 2px 1px 1px;
+  bottom: 0;
+  display: block;
+  height: 16px;
+  left: 1px;
+  position: absolute;
+  width: 5px;
+}
+.bday-candle__wick {
+  background: #3A2A1A;
+  display: block;
+  height: 3px;
+  left: 3px;
+  position: absolute;
+  top: 8px;
+  width: 1px;
+}
+.bday-candle__flame {
+  animation: bday-flicker 1.1s ease-in-out infinite;
+  animation-delay: var(--delay, 0s);
+  background: radial-gradient(circle at 50% 70%, #FFF6C8 0 28%, #FFB347 55%, #FF7A18 100%);
+  border-radius: 50% 50% 45% 45%;
+  display: block;
+  height: 9px;
+  left: 1px;
+  position: absolute;
+  top: 0;
+  width: 5px;
+}
+.bday-candle__smoke {
+  background: rgba(245, 237, 216, .0);
+  border-radius: 50%;
+  display: block;
+  height: 8px;
+  left: 1px;
+  opacity: 0;
+  position: absolute;
+  top: 0;
+  width: 5px;
+}
+.bday-cake.is-blown .bday-candle__flame { animation: none; opacity: 0; visibility: hidden; }
+.bday-cake.is-blown .bday-candle__smoke {
+  animation: bday-smoke 1.4s ease-out forwards;
+  background: rgba(245, 237, 216, .7);
+}
+@keyframes bday-flicker {
+  0%, 100% { transform: scale(1) translateY(0); }
+  40% { transform: scale(1.12, .9) translateY(-1px); }
+  70% { transform: scale(.92, 1.08) translateY(0); }
+}
+@keyframes bday-smoke {
+  0% { opacity: .8; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(-16px) scale(1.6); }
+}
+.bday-hero-party__blow {
+  background: #E6B84C;
+  border: 0;
+  border-radius: 999px;
+  color: #4A250D;
+  cursor: pointer;
+  font: 700 .68rem/1.2 "DM Sans", system-ui, sans-serif;
+  margin-top: .35rem;
+  padding: .32rem .7rem;
+}
+.bday-hero-party__domo-wrap {
+  position: relative;
+}
+.bday-hero-party__domo {
+  display: block;
+  filter: drop-shadow(0 10px 16px rgba(0, 0, 0, .28));
+  height: 188px;
+  object-fit: contain;
+  width: auto;
+}
+.bday-speech {
+  background: #FFF8E7;
+  border: 2px solid #CC2222;
+  border-radius: 1rem 1rem 1rem .35rem;
+  color: #4A250D;
+  font: 700 1.05rem/1 "Darumadrop One", "Trebuchet MS", cursive;
+  opacity: 0;
+  padding: .35rem .7rem .4rem;
+  pointer-events: none;
+  position: absolute;
+  right: calc(100% - .15rem);
+  top: 18%;
+  transition: opacity .25s ease;
+  white-space: nowrap;
+  z-index: 4;
+}
+.bday-speech.is-visible { opacity: 1; }
+
+html[data-season="birthday"] .bday-confetti {
+  display: block;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  position: absolute;
+  z-index: 5;
+}
+.bday-confetti span {
+  animation: bday-confetti 1.5s ease-out forwards;
+  animation-delay: var(--delay, 0s);
+  display: block;
+  height: 9px;
+  left: var(--x, 50%);
+  position: absolute;
+  top: 18%;
+  width: 7px;
+}
+@keyframes bday-confetti {
+  0% { opacity: 0; transform: translate3d(0, 0, 0) rotate(0deg); }
+  12% { opacity: 1; }
+  100% { opacity: 0; transform: translate3d(var(--dx, 0), 240px, 0) rotate(var(--rot, 80deg)); }
+}
+
+html[data-season="birthday"] .bday-party-strip {
+  background: linear-gradient(180deg, #FFF7F4 0%, #F5EDD8 100%);
+  border-bottom: 3px solid #CC2222;
+  display: block;
+  padding: 1.15rem 0 1.3rem;
+}
+.bday-party-strip__grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: 1fr 1fr;
+}
+.bday-party-card {
+  align-items: center;
+  background: #fff;
+  border: 1.5px solid rgba(204, 34, 34, .18);
+  border-radius: 1.2rem;
+  box-shadow: 0 10px 24px rgba(74, 37, 13, .08);
+  display: flex;
+  gap: .9rem;
+  min-height: 9.5rem;
+  padding: .9rem 1rem;
+}
+.bday-party-card__art {
+  display: block;
+  flex: 0 0 auto;
+  height: auto;
+  object-fit: contain;
+  width: auto;
+}
+.bday-party-card__art--jump { height: 118px; }
+.bday-party-card__art--hat { height: 176px; }
+.bday-party-card__kicker {
+  color: #CC2222;
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .12em;
+  margin: 0 0 .2rem;
+  text-transform: uppercase;
+}
+.bday-party-card h2 {
+  color: #4A250D;
+  font-size: clamp(1.35rem, 2.4vw, 1.8rem);
+  margin: 0 0 .3rem;
+}
+.bday-party-card p { color: #694d3b; font-size: .92rem; margin: 0 0 .7rem; }
+.bday-party-card a {
+  color: #CC2222;
+  font-size: .82rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+.bday-party-card a:hover,
+.bday-party-card a:focus-visible { text-decoration: underline; }
+
+html[data-season="birthday"] .site-footer {
+  overflow: hidden;
+  padding-top: 11.4rem;
+  position: relative;
+}
+html[data-season="birthday"] .bday-footer-band {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: .35rem;
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  top: .55rem;
+}
+.bday-footer-band img {
+  display: block;
+  height: 108px;
+  object-fit: contain;
+  width: auto;
+}
+.bday-footer-band p {
+  color: #F5EDD8;
+  font-size: .82rem;
+  font-weight: 700;
+  margin: 0;
+  max-width: none;
+  text-align: center;
+}
+
+@media (max-width: 850px) {
+  html[data-season="birthday"] .hero,
+  html[data-season="birthday"] .hero__content { min-height: 860px; }
+  html[data-season="birthday"] .hero__content { padding-top: 19.4rem; }
+  html[data-season="birthday"] .bday-hero-party {
+    left: 50%;
+    max-width: calc(100% - 1rem);
+    right: auto;
+    top: 2.85rem;
+    transform: translateX(-50%);
+  }
+  html[data-season="birthday"] .bday-balloon--1 { left: 2%; top: 8%; }
+  html[data-season="birthday"] .bday-balloon--2 { left: 8%; top: 11%; }
+  html[data-season="birthday"] .bday-balloon--3 { right: 2%; top: 8%; }
+  html[data-season="birthday"] .bday-balloon--4 { right: 9%; top: 12%; }
+  .bday-hero-party__domo { height: 128px; }
+  .bday-cake { padding-top: 1.1rem; width: 142px; }
+  .bday-cake__num { font-size: 1.05rem; height: 32px; width: 32px; }
+  .bday-party-card__art--hat { height: 128px; }
+  .bday-party-card__art--jump { height: 92px; }
+  .bday-party-strip__grid { grid-template-columns: 1fr; }
+  .bday-speech {
+    right: calc(100% - .1rem);
+    top: 12%;
+  }
+  html[data-season="birthday"] .site-footer { padding-top: 11.6rem; }
+  .bday-footer-band img { height: 92px; }
+}
+
+@media (max-width: 570px) {
+  html[data-season="birthday"] .bday-bunting { height: 46px; }
+  html[data-season="birthday"] .hero,
+  html[data-season="birthday"] .hero__content { min-height: 900px; }
+  html[data-season="birthday"] .hero__content { padding-top: 20.2rem; }
+  .bday-hero-party__domo { height: 118px; }
+  .bday-badge { font-size: .62rem; margin-bottom: .9rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bday-balloon,
+  .bday-balloons.is-rising .bday-balloon,
+  .bday-candle__flame,
+  .bday-cake.is-blown .bday-candle__smoke,
+  .bday-confetti span {
+    animation: none !important;
+  }
+  .bday-confetti { display: none !important; }
+}
