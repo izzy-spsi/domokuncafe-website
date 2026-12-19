@@ -254,6 +254,7 @@ test('GET /api/ro endpoints return sanitized shop data and reject writes', async
     assert.equal(summary.json.averageOrderValueCents, 2598);
     assert.equal(summary.json.unitsSoldBySku['pink-classic'], 2);
     assert.equal(summary.json.fulfillmentStatusCounts.packed, 1);
+    assert.equal(summary.json.fulfillmentStateCounts.packed, 1);
     assert.equal(summary.json.unpaidOrExpiredCheckoutCount, 2);
     assert.ok(summary.json.lastOrderAt);
     assert.equal(summary.json.stock['pink-classic'].held.home, 0);
@@ -273,6 +274,7 @@ test('GET /api/ro endpoints return sanitized shop data and reject writes', async
     assert.equal(order.stripePaymentIntentId, 'pi_test_readonly');
     assert.equal(order.items[0].qty, 2);
     assert.equal(order.fulfillmentStatus, 'packed');
+    assert.equal(order.fulfillmentState, 'packed');
     assert.equal(order.totals.totalCents, 2598);
     assert.equal(order.shippingLabel.actualLabelCostCents, 612);
     assert.equal(order.shippingLabel.trackingNumber, '9400111899223334445566');

@@ -18,11 +18,18 @@ const {
   PICKUP_ADDRESS,
   VARIANTS,
 } = require('./catalog');
+const {
+  CANONICAL_STATES,
+  LEGACY_STATUSES,
+  canonicalState,
+  storedStatus,
+  legacyStatus,
+} = require('./fulfillment');
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
 const ORDER_STATUSES = new Set(['held', 'fulfilled', 'released', 'paid']);
-const FULFILLMENT_STATUSES = new Set(['paid', 'packed', 'shipped', 'picked_up']);
+const FULFILLMENT_STATUSES = new Set([...LEGACY_STATUSES, ...CANONICAL_STATES]);
 
 function httpError(status, message) {
   const error = new Error(message);
@@ -158,7 +165,8 @@ function publicOrder(reservation) {
       totalCents: order.amountTotal != null ? order.amountTotal : null,
       refundedCents: refundedCents(reservation),
     },
-    fulfillmentStatus: paid ? ((fulfillment && fulfillment.status) || 'paid') : null,
+    fulfillmentStatus: paid ? storedStatus(reservation) : null,
+    fulfillmentState: paid ? canonicalState(reservation) : null,
     tracking,
     shippingLabel: label,
     stripeSessionId: reservation.sessionId || order.sessionId || null,
@@ -242,8 +250,11 @@ function matchesFilters(reservation, filters) {
   }
   if (filters.fulfillmentStatus) {
     if (reservation.status !== 'fulfilled') return false;
-    const current = (reservation.fulfillment && reservation.fulfillment.status) || 'paid';
-    if (current !== filters.fulfillmentStatus) return false;
+    const wanted = filters.fulfillmentStatus;
+    const stored = storedStatus(reservation);
+    const canonical = canonicalState(reservation);
+    const legacy = legacyStatus(reservation);
+    if (stored !== wanted && canonical !== wanted && legacy !== wanted) return false;
   }
   const at = orderTime(reservation);
   if (filters.since != null && at < filters.since) return false;
@@ -259,7 +270,7 @@ function normalizeListQuery(query) {
   }
   const fulfillmentStatus = q.fulfillmentStatus ? String(q.fulfillmentStatus) : '';
   if (fulfillmentStatus && !FULFILLMENT_STATUSES.has(fulfillmentStatus)) {
-    throw httpError(400, 'fulfillmentStatus must be paid, packed, shipped, or picked_up.');
+    throw httpError(400, 'fulfillmentStatus must be a stored, legacy, or canonical fulfillment state.');
   }
   return {
     status: status || null,
@@ -303,6 +314,16 @@ function createReadonlyStore(inventory) {
     const unitsSoldBySku = {};
     for (const id of Object.keys(VARIANTS)) unitsSoldBySku[skuFor(id)] = 0;
     const fulfillmentStatusCounts = { paid: 0, packed: 0, shipped: 0, picked_up: 0 };
+    const fulfillmentStateCounts = {
+      unfulfilled: 0,
+      picking: 0,
+      packed: 0,
+      label_created: 0,
+      handed_off: 0,
+      in_transit: 0,
+      delivered: 0,
+      exception: 0,
+    };
     let grossRevenueCents = 0;
     let subtotalCents = 0;
     let shippingCents = 0;
@@ -329,8 +350,10 @@ function createReadonlyStore(inventory) {
         const sku = skuFor(item.variantId);
         unitsSoldBySku[sku] = (unitsSoldBySku[sku] || 0) + item.qty;
       }
-      const fulfillmentStatus = (reservation.fulfillment && reservation.fulfillment.status) || 'paid';
+      const fulfillmentStatus = storedStatus(reservation);
       fulfillmentStatusCounts[fulfillmentStatus] = (fulfillmentStatusCounts[fulfillmentStatus] || 0) + 1;
+      const fulfillmentState = canonicalState(reservation);
+      fulfillmentStateCounts[fulfillmentState] = (fulfillmentStateCounts[fulfillmentState] || 0) + 1;
       const at = orderTime(reservation);
       if (at > lastOrderAt) lastOrderAt = at;
     }
@@ -346,6 +369,7 @@ function createReadonlyStore(inventory) {
       averageOrderValueCents: paidOrderCount ? Math.round(grossRevenueCents / paidOrderCount) : 0,
       unitsSoldBySku,
       fulfillmentStatusCounts,
+      fulfillmentStateCounts,
       stock: stockCounts(inventory, data),
       unpaidOrExpiredCheckoutCount: unpaidOrExpired.length,
       lastOrderAt: iso(lastOrderAt || null),

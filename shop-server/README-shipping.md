@@ -20,7 +20,7 @@ Avery 5163 mailing labels are still address-only. Printing those does not buy po
 | `SHIPPO_FROM_COUNTRY` | no | Default `US`. |
 | `SHIPPO_FROM_PHONE` | no | Optional origin phone. |
 | `SHIPPO_FROM_EMAIL` | no | Optional origin email. |
-| `SHIPPO_LABEL_FILE_TYPE` | no | Default `PDF`. Also accepts `PDF_4x6` and the other Shippo label types. |
+| `SHIPPO_LABEL_FILE_TYPE` | no | Default `PDF_4x6` so purchased labels are native 4×6 inch thermal PDFs. An explicit value still wins (`PDF`, `PDF_4x6`, and the other Shippo label types). |
 | `SHIPPO_RATE_TTL_MINUTES` | no | Local quote lifetime. Default `60`. Expired rates must be re-quoted; they are not purchased. |
 | `SHIPPO_TIMEOUT_MS` | no | HTTP timeout for Shippo calls. Default `20000`. A timeout on `POST /transactions` marks the shipment `uncertain`. |
 | `SHIPPING_PROVIDER` | no | Default `shippo`. The back-office workflow talks to a provider adapter so EasyPost can be swapped in later. |
@@ -29,17 +29,61 @@ Shippo requests use `https://api.goshippo.com`, `Authorization: ShippoToken …`
 
 ## Staff workflow
 
-On `/shop/admin/`, open a ship order and choose **Postage**:
+On `/shop/admin/`, work the daily queues, then open **Work order**:
 
-1. Validate origin and destination (`POST …/shipping/validate`).
-2. Confirm or edit mailer weight and dimensions (presets for 1, 2–3, and 4–5 sets).
-3. Get live rates (`POST …/shipping/rates`).
-4. Pick one rate and buy the label (`POST …/shipping/purchase`). There is no silent auto-buy.
-5. Print / open the label. If the signed `label_url` `Expires` time is past, refresh it (`POST …/shipping/label`).
-6. Void an unused label (`POST …/shipping/refund`) and refresh refund status (`POST …/shipping/refund/refresh`).
+1. Start picking and verify every SKU and the exact ordered quantity.
+2. Save a package preset and the scale weight (oz, lb+oz, or grams).
+3. Print a packing slip. That never buys postage and never shows label cost.
+4. Open **Postage**: validate the address, get live rates, pick one rate, and buy the label. There is no silent auto-buy.
+5. Print the native 4×6 PDF. If the signed `label_url` `Expires` time is past, reprint refreshes it with `GET /transactions/{id}` and does **not** buy another label.
+6. Mark label created, record handoff and the acceptance scan note, then move the order to in transit and delivered.
 7. If a purchase times out, use **Reconcile purchase** before retrying.
 
-Buying a label does not mark the order shipped. After the label exists, mark shipped with the tracking number.
+Buying a label does not mark the order shipped. Voiding or refunding a label is admin-only.
+
+Legacy stored statuses (`paid`, `packed`, `shipped`, `picked_up`) still load. The admin view maps them to `unfulfilled`, `packed`, `in_transit`, and `delivered` without rewriting the inventory file. Cafe pickup still ends at picked up.
+
+## Permission matrix
+
+| Action | Staff | Admin |
+| --- | --- | --- |
+| Daily queues, open an order, refresh Stripe details | yes | yes |
+| Verify SKUs and quantities | yes | yes |
+| Package presets on the order, scale weight | yes | yes |
+| Edit the saved preset catalog | no | yes |
+| Packing slip, Avery 5163 mailing label | yes | yes |
+| Validate address, fetch rates, buy label | yes | yes |
+| Reprint a purchased 4×6 label | yes | yes |
+| Record handoff and acceptance scan notes | yes | yes |
+| Normal fulfillment transitions, flag exception | yes | yes |
+| Void / refund a label | no | yes |
+| Override verification or rewind a restricted transition | no | yes |
+| Resolve an exception | no | yes |
+| User management, stock adjustments | no | yes |
+| Export orders or the full audit log | no | yes |
+
+Staff writes that need admin answer 403.
+
+## Rollo Wireless 4×6 AirPrint
+
+The Rollo Wireless is an AirPrint-compatible Wi-Fi label printer. Load 4×6 thermal labels.
+
+**iPhone / iPad**
+
+1. Join the same Wi-Fi as the Rollo. Install the Rollo app if the printer is not already on the network.
+2. In staff admin, open the purchased label and tap **Print 4×6 label**.
+3. The system print / AirPrint sheet opens. Choose the Rollo printer.
+4. Set paper size to **4×6**. Turn scaling off if the sheet offers it.
+5. Confirm Print. iOS always asks for that confirmation.
+
+**Mac**
+
+1. Add the Rollo as an AirPrint or Wi-Fi printer in System Settings.
+2. Open the 4×6 label and choose Print.
+3. Select the Rollo, paper size 4×6, and scale 100%.
+4. Confirm the print dialog.
+
+The shop never promises silent or one-click background printing. The browser or AirPrint dialog always asks the person at the counter to confirm the printer and 4×6 paper. Reprint uses the stored Shippo `transaction_id` and can refresh an expired signed URL; it does not purchase a second label.
 
 ## Admin endpoints
 
@@ -53,8 +97,18 @@ All of these require the admin session or `Authorization: Bearer <ADMIN_TOKEN>`.
 | `POST` | `/api/admin/orders/:id/shipping/purchase` | Buy the selected `rateId`. |
 | `POST` | `/api/admin/orders/:id/shipping/reconcile` | Look up Shippo transactions for the stored rate / metadata before any retry. |
 | `POST` | `/api/admin/orders/:id/shipping/label` | Refresh an expired `label_url` via `GET /transactions/{id}`. |
-| `POST` | `/api/admin/orders/:id/shipping/refund` | `POST /refunds` for the current transaction. Duplicate refunds reuse the stored refund. |
-| `POST` | `/api/admin/orders/:id/shipping/refund/refresh` | `GET /refunds/{id}` (`QUEUED` / `SUCCESS` / `ERROR`). |
+| `POST` | `/api/admin/orders/:id/shipping/reprint` | Reprint the stored label. Refreshes an expired URL. Never calls `POST /transactions`. |
+| `GET` | `/api/admin/orders/:id/shipping/label-file` | Streams the purchased PDF for the 4×6 print view. |
+| `POST` | `/api/admin/orders/:id/shipping/refund` | Admin only. `POST /refunds` for the current transaction. Duplicate refunds reuse the stored refund. |
+| `POST` | `/api/admin/orders/:id/shipping/refund/refresh` | Admin only. `GET /refunds/{id}` (`QUEUED` / `SUCCESS` / `ERROR`). |
+| `GET` | `/api/admin/queues` | Daily fulfillment queues and counts. Optional `queue` and `date`. |
+| `GET` | `/api/admin/orders/:id/packing-slip` | Packing slip data. No postage, no label cost. |
+| `POST` | `/api/admin/orders/:id/fulfillment/verify` | Confirm a SKU and exact quantity. |
+| `POST` | `/api/admin/orders/:id/fulfillment/package` | Save preset and scale weight for rating. |
+| `POST` | `/api/admin/orders/:id/fulfillment/transition` | Move the canonical fulfillment state. |
+| `POST` | `/api/admin/orders/:id/fulfillment/handoff` | Record carrier handoff and acceptance note. |
+| `POST` | `/api/admin/handoff/batch` | Hand off today’s `label_created` orders. |
+| `GET` | `/api/admin/export/audit` | Admin only. Full per-order fulfillment audit log. |
 
 ## Idempotency, timeouts, refunds
 

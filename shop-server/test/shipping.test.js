@@ -297,7 +297,17 @@ async function boot(s, fake, extra) {
   return { server, id, close: () => server.close(), inventory: s.inventory };
 }
 
+async function verifyOrder(server, id) {
+  const order = await call(server, 'GET', '/api/admin/orders/' + id, null, TOKEN);
+  const lines = ((order.json && order.json.lines) || []).map((line) => ({
+    variantId: line.variantId,
+    verifiedQty: line.qty,
+  }));
+  return call(server, 'POST', '/api/admin/orders/' + id + '/fulfillment/verify', { lines }, TOKEN);
+}
+
 async function quoteOrder(server, id) {
+  await verifyOrder(server, id);
   const rates = await call(server, 'POST', '/api/admin/orders/' + id + '/shipping/rates', {
     parcel: { weight: '4', mass_unit: 'oz', length: '6', width: '4', height: '1', distance_unit: 'in' },
   }, TOKEN);
@@ -410,6 +420,7 @@ test('live rates, explicit selection, stale rate rejection, and customer shippin
     const purchaseCall = fake.state.calls.find((row) => row.method === 'POST' && row.path === '/transactions/');
     assert.equal(purchaseCall.body.async, false);
     assert.equal(purchaseCall.body.rate, 'rate_usps_ga');
+    assert.equal(purchaseCall.body.label_file_type, 'PDF_4x6');
     assert.match(purchaseCall.body.metadata, /^domo:/);
     assert.equal(purchaseCall.version, '2018-02-08');
     assert.equal(JSON.stringify(bought.json).includes(SHIPPO_TOKEN), false);

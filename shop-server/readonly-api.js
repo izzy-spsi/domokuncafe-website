@@ -113,7 +113,7 @@ const MCP_TOOLS = [
       type: 'object',
       properties: {
         status: { type: 'string', description: 'held, fulfilled, released, or paid (alias of fulfilled).' },
-        fulfillmentStatus: { type: 'string', description: 'paid, packed, shipped, or picked_up.' },
+        fulfillmentStatus: { type: 'string', description: 'Stored, legacy, or canonical fulfillment state, such as packed, shipped, unfulfilled, or in_transit.' },
         since: { type: 'string', description: 'ISO timestamp or epoch. Inclusive lower bound.' },
         until: { type: 'string', description: 'ISO timestamp or epoch. Inclusive upper bound.' },
         includeUnpaid: { type: 'boolean', description: 'When true, include held and released checkouts. Default false.' },
