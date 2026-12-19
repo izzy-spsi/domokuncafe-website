@@ -1,10 +1,12 @@
 /**
  * Order confirmation for the buyer, and a new-order alert for the cafe.
+ * Shipped and picked-up notices use the same Resend path.
  * Rendering is pure. Sending goes through Resend when RESEND_API_KEY is set.
  * The key stays in the environment. Never log it.
  */
 
 const { PRICE_CENTS } = require('./catalog');
+const { fulfillmentEmailKind } = require('./fulfillment');
 
 const CONTACT_EMAIL = 'info@domokuncafe.com';
 const CONTACT_PHONE = '415-360-3666';
@@ -127,6 +129,165 @@ function reservationWithSession(reservation, session) {
       amountTotal: session.amount_total || stored.amountTotal || 0,
     },
   });
+}
+
+const FULFILLMENT_LABELS = {
+  shipped: 'Shipped',
+  picked_up: 'Picked up',
+};
+
+function oneLine(value) {
+  return String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
+}
+
+function itemText(reservation) {
+  const lines = itemLines(reservation).map((line) => line.name + ' × ' + line.qty);
+  return lines.length ? lines : ['No items stored'];
+}
+
+function trackingLines(reservation) {
+  const tracking = (reservation.fulfillment && reservation.fulfillment.tracking) || {};
+  const lines = [];
+  const carrier = oneLine(tracking.carrier);
+  const number = oneLine(tracking.number);
+  if (carrier) lines.push('Carrier: ' + carrier);
+  if (number) lines.push('Tracking number: ' + number);
+  return lines;
+}
+
+function latestTransition(reservation, status) {
+  const history = (reservation.fulfillment && reservation.fulfillment.history) || [];
+  for (let i = history.length - 1; i >= 0; i -= 1) {
+    const entry = history[i];
+    if (!entry) continue;
+    const kind = fulfillmentEmailKind({ location: reservation.location, fulfillment: { status: entry.status } });
+    if (kind === status || entry.status === status) return entry;
+  }
+  return null;
+}
+
+function markedLines(reservation, status, options) {
+  const entry = latestTransition(reservation, status);
+  const at = options.at != null ? options.at : (entry ? entry.at : undefined);
+  const by = options.by != null ? options.by : (entry ? entry.by : undefined);
+  const lines = [];
+  const who = oneLine(by);
+  if (who) lines.push('Marked by: ' + who);
+  if (at != null && at !== '' && Number.isFinite(Number(at))) {
+    lines.push('Marked at: ' + new Date(Number(at)).toISOString());
+  }
+  return lines;
+}
+
+function textToHtml(lines) {
+  const blocks = [];
+  let current = [];
+  function flush() {
+    if (!current.length) return;
+    blocks.push('<p style="margin:0 0 12px;">' + current.map(escapeHtml).join('<br>') + '</p>');
+    current = [];
+  }
+  for (const line of lines) {
+    if (line === '') flush();
+    else current.push(line);
+  }
+  flush();
+  return blocks.join('');
+}
+
+function emailShell(bodyHtml) {
+  return '<!doctype html><html><body style="margin:0;background:#FDF6EE;color:#4A250D;font-family:Georgia,Times,serif;">'
+    + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FDF6EE;"><tr><td align="center" style="padding:28px 12px;">'
+    + '<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#ffffff;border-radius:16px;overflow:hidden;">'
+    + '<tr><td style="background:#4A250D;color:#FFD98B;padding:18px 28px;font-size:22px;">Domo Cafe</td></tr>'
+    + '<tr><td style="padding:28px;font-size:16px;line-height:1.5;">'
+    + bodyHtml
+    + '</td></tr></table></td></tr></table></body></html>';
+}
+
+function messageFrom(to, subject, lines) {
+  if (!to) return null;
+  return {
+    to,
+    subject,
+    text: lines.join('\n'),
+    html: emailShell(textToHtml(lines)),
+  };
+}
+
+/**
+ * Buyer notice and shop alert for a transition to shipped or picked up.
+ * Tracking lines are included only when that field is stored.
+ * Marked-by and marked-at come from the fulfillment history entry.
+ */
+function buildFulfillmentMessages(reservation, options) {
+  const opts = options || {};
+  const status = fulfillmentEmailKind(reservation) || opts.status || (reservation.fulfillment && reservation.fulfillment.status);
+  const label = FULFILLMENT_LABELS[status];
+  if (!label) return { customer: null, alert: null };
+  const order = reservation.order || {};
+  const orderNumber = oneLine(reservation.id) || 'order';
+  const customerEmail = oneLine(order.email);
+  const customerName = oneLine(order.customerName) || 'not collected';
+  const items = itemText(reservation);
+  const alertTo = opts.alertTo || 'managers@domokuncafe.com';
+  const signoff = ['Domo Cafe', PICKUP_ADDRESS, CONTACT_EMAIL, CONTACT_PHONE];
+
+  let customerLines;
+  let subject;
+  if (status === 'picked_up') {
+    subject = 'Your Domo Cafe order ' + orderNumber + ' has been picked up';
+    customerLines = [
+      'Domo Cafe',
+      '',
+      'Your Domo Cafe order has been picked up at ' + PICKUP_PLACE + '.',
+      '',
+      'Order ' + orderNumber,
+      '',
+    ].concat(items, [''], signoff);
+  } else {
+    subject = 'Your Domo Cafe order ' + orderNumber + ' has shipped';
+    const destination = addressLines(order.shippingAddress);
+    const tracking = trackingLines(reservation);
+    customerLines = [
+      'Domo Cafe',
+      '',
+      'Your Domo Cafe order has shipped.',
+      '',
+      'Order ' + orderNumber,
+      '',
+      ...items,
+      '',
+      ...tracking,
+    ];
+    if (tracking.length) customerLines.push('');
+    customerLines.push(
+      'Ship to',
+      ...(destination.length ? destination : ['Shipping address collected at checkout.']),
+      '',
+      ...signoff,
+    );
+  }
+
+  const alertLines = [
+    'Domo Cafe order ' + orderNumber + ' is ' + label,
+    '',
+    'Status: ' + label,
+    'Customer: ' + customerName,
+    'Email: ' + (customerEmail || 'not collected'),
+    '',
+  ].concat(items);
+  if (status === 'shipped') {
+    const tracking = trackingLines(reservation);
+    if (tracking.length) alertLines.push('', ...tracking);
+  }
+  const marked = markedLines(reservation, status, opts);
+  if (marked.length) alertLines.push('', ...marked);
+
+  return {
+    customer: messageFrom(customerEmail, subject, customerLines),
+    alert: messageFrom(alertTo, 'Domo Cafe order ' + orderNumber + ' is ' + label, alertLines),
+  };
 }
 
 function buildOrderMessages(reservation, options) {
@@ -264,6 +425,7 @@ async function sendViaResend(payload) {
 
 module.exports = {
   buildOrderMessages,
+  buildFulfillmentMessages,
   reservationWithSession,
   sendViaResend,
   money,
