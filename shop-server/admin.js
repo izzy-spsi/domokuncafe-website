@@ -2,7 +2,9 @@
  * Staff-only API: orders, fulfillment status, packing-slip data, mailing
  * labels, stock counts, and the JSON export the Domo dashboard reads.
  *
- * A mailing label is the ship-to address. This router does not buy postage.
+ * A mailing label is the ship-to address for Avery 5163 stock. Carrier postage
+ * is a separate Shippo workflow under /orders/:id/shipping. GET shipping reads
+ * the stored shipment only.
  *
  * Every GET here is read-only: it reads the stored inventory file and never
  * calls Stripe or writes a file. GET /orders/:id ignores ?refresh=1 and still
@@ -33,6 +35,7 @@ const crypto = require('crypto');
 const express = require('express');
 const { VARIANTS, royaltyRate } = require('./catalog');
 const { mailingLabelForOrder } = require('./mailing-label');
+const { shippingSummary } = require('./shipping/view');
 
 function tokenMatches(given, expected) {
   const a = crypto.createHash('sha256').update(String(given)).digest();
@@ -110,6 +113,7 @@ function adminView(reservation, exportRow, stripeConfigured) {
     history: (reservation.fulfillment && reservation.fulfillment.history) || [],
     tracking: (reservation.fulfillment && reservation.fulfillment.tracking) || null,
     recovered: reservation.recovered || null,
+    postage: shippingSummary(reservation),
     detailsLoaded: !missingDetails(reservation).includes('customer'),
     missingDetails: missingDetails(reservation),
     missingMessage: missingMessage(reservation, stripeConfigured),
@@ -160,7 +164,15 @@ function sessionCookie(token, expiresAt, req) {
   return parts.join('; ');
 }
 
-function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, exportRow, users, notifyFulfillment }) {
+function shippingError(res, error) {
+  const status = error.status || 500;
+  const payload = error.payload && typeof error.payload === 'object'
+    ? Object.assign({}, error.payload, { error: error.message })
+    : { error: error.public || status < 500 ? error.message : 'Something went wrong.' };
+  res.status(status).json(payload);
+}
+
+function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, exportRow, users, notifyFulfillment, shipping }) {
   const router = express.Router();
 
   router.use((req, res, next) => {
@@ -267,6 +279,134 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
       res.json(mailingLabelForOrder(view));
     } catch (error) {
       next(error);
+    }
+  });
+
+  function requireShipping(req, res) {
+    if (!shipping) {
+      res.status(503).json({ error: 'Shipping labels are not configured. Set SHIPPO_API_TOKEN on the shop server.' });
+      return false;
+    }
+    return true;
+  }
+
+  // Stored shipment only. Does not call Shippo or write the inventory file.
+  router.get('/orders/:id/shipping', (req, res) => {
+    try {
+      if (!shipping) {
+        const reservation = inventory.get(req.params.id);
+        if (!reservation || reservation.status !== 'fulfilled') return res.status(404).json({ error: 'Order not found.' });
+        return res.json({
+          orderId: reservation.id,
+          customerShippingCents: reservation.order && reservation.order.amountShipping != null ? reservation.order.amountShipping : null,
+          actualLabelCostCents: null,
+          shipment: null,
+          config: { configured: false, provider: 'shippo', mode: null },
+        });
+      }
+      res.json(shipping.get(req.params.id));
+    } catch (error) {
+      shippingError(res, error);
+    }
+  });
+
+  router.post('/orders/:id/shipping/validate', async (req, res) => {
+    try {
+      if (!requireShipping(req, res)) return;
+      const result = await shipping.validateAddresses(req.params.id, req.body || {}, actorLabel(req.actor));
+      if (users) {
+        await users.audit({
+          userId: req.actor.id,
+          role: req.actor.role,
+          action: 'shipping.validate',
+          target: req.params.id,
+        });
+      }
+      res.json(result);
+    } catch (error) {
+      shippingError(res, error);
+    }
+  });
+
+  router.post('/orders/:id/shipping/rates', async (req, res) => {
+    try {
+      if (!requireShipping(req, res)) return;
+      const result = await shipping.quote(req.params.id, req.body || {}, actorLabel(req.actor));
+      if (users) {
+        await users.audit({
+          userId: req.actor.id,
+          role: req.actor.role,
+          action: 'shipping.rates',
+          target: req.params.id,
+        });
+      }
+      res.json(result);
+    } catch (error) {
+      shippingError(res, error);
+    }
+  });
+
+  router.post('/orders/:id/shipping/purchase', async (req, res) => {
+    try {
+      if (!requireShipping(req, res)) return;
+      const result = await shipping.purchase(req.params.id, req.body || {}, actorLabel(req.actor));
+      if (users) {
+        await users.audit({
+          userId: req.actor.id,
+          role: req.actor.role,
+          action: 'shipping.purchase',
+          target: req.params.id,
+          detail: (req.body && (req.body.rateId || req.body.rate_id)) || '',
+        });
+      }
+      res.json(result);
+    } catch (error) {
+      shippingError(res, error);
+    }
+  });
+
+  router.post('/orders/:id/shipping/reconcile', async (req, res) => {
+    try {
+      if (!requireShipping(req, res)) return;
+      res.json(await shipping.reconcile(req.params.id, actorLabel(req.actor)));
+    } catch (error) {
+      shippingError(res, error);
+    }
+  });
+
+  router.post('/orders/:id/shipping/label', async (req, res) => {
+    try {
+      if (!requireShipping(req, res)) return;
+      res.json(await shipping.refreshLabel(req.params.id, actorLabel(req.actor)));
+    } catch (error) {
+      shippingError(res, error);
+    }
+  });
+
+  router.post('/orders/:id/shipping/refund', async (req, res) => {
+    try {
+      if (!requireShipping(req, res)) return;
+      const result = await shipping.refund(req.params.id, actorLabel(req.actor));
+      if (users) {
+        await users.audit({
+          userId: req.actor.id,
+          role: req.actor.role,
+          action: 'shipping.refund',
+          target: req.params.id,
+        });
+      }
+      res.json(result);
+    } catch (error) {
+      shippingError(res, error);
+    }
+  });
+
+  router.post('/orders/:id/shipping/refund/refresh', async (req, res) => {
+    try {
+      if (!requireShipping(req, res)) return;
+      res.json(await shipping.refreshRefund(req.params.id, actorLabel(req.actor)));
+    } catch (error) {
+      shippingError(res, error);
     }
   });
 
