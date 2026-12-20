@@ -893,6 +893,19 @@
     $('[data-ship-distance]').value = parcel.distance_unit || 'in';
   }
 
+  function ratesByPrice(rates) {
+    return (rates || []).map(function (rate, index) {
+      return { rate: rate, index: index };
+    }).sort(function (left, right) {
+      var leftAmount = Number(left.rate && left.rate.amount_cents);
+      var rightAmount = Number(right.rate && right.rate.amount_cents);
+      if (!isFinite(leftAmount)) leftAmount = Number.POSITIVE_INFINITY;
+      if (!isFinite(rightAmount)) rightAmount = Number.POSITIVE_INFINITY;
+      if (leftAmount !== rightAmount) return leftAmount - rightAmount;
+      return left.index - right.index;
+    }).map(function (row) { return row.rate; });
+  }
+
   function renderShipping(view) {
     var shipment = view.shipment || {};
     $('[data-shipping-costs]').textContent = 'Customer shipping paid: ' + money(view.customerShippingCents)
@@ -929,8 +942,8 @@
     }
     var list = $('[data-ship-rates-list]');
     list.textContent = '';
-    (shipment.rates || []).forEach(function (rate) {
-      var row = el('div', { class: 'rate-row' }, [
+    ratesByPrice(shipment.rates || []).forEach(function (rate) {
+      var row = el('div', { class: 'rate-row', 'data-rate-id': rate.object_id || '' }, [
         el('div', {}, [
           el('strong', { text: (rate.provider || '') + ' ' + (rate.service || '') }),
           el('span', { class: 'small', text: money(rate.amount_cents) + (rate.estimated_days != null ? ' · ' + rate.estimated_days + ' day' + (rate.estimated_days === 1 ? '' : 's') : '') + (rate.duration_terms ? ' · ' + rate.duration_terms : '') }),
@@ -938,6 +951,7 @@
         el('button', {
           type: 'button',
           text: 'Buy this rate',
+          'data-rate-id': rate.object_id || '',
           onclick: function () { buyRate(rate.object_id); },
         }),
       ]);
