@@ -295,12 +295,18 @@ test('staff admin prints a mailing label from text, and hides it for cafe pickup
   assert.doesNotMatch(printer, /setStatus/);
   assert.doesNotMatch(printer, /\/status/);
   assert.match(adminHtml, /Print labels for selected/);
+  assert.match(adminHtml, /data-print-labels hidden/);
   assert.match(adminHtml, /Clear selection/);
   assert.match(adminHtml, /data-hidden-selection/);
   assert.match(adminHtml, /data-include-hidden/);
   assert.match(adminJs, /hidden by this filter/);
   assert.match(adminJs, /visibleShipSelected/);
   assert.match(adminHtml, /Avery 5163/);
+  assert.doesNotMatch(adminJs, /text: 'Mailing label'/);
+  assert.match(adminJs, /printPackingSlip/);
+  assert.match(adminJs, /shipTo: data.shipTo/);
+  assert.match(adminJs, /openPostageFor/);
+  assert.match(adminHtml, /data-work-path/);
   assert.match(adminHtml, /does not buy postage/);
   assert.match(adminHtml, /does not mark an order shipped/);
   assert.match(adminHtml, /Cafe pickup orders cannot be selected/);

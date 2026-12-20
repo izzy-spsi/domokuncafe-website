@@ -682,6 +682,9 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
         return res.status(400).json({ error: 'Cannot move a ' + canonicalState(reservation) + ' order to ' + wanted + '.' });
       }
       const target = wanted === 'picked_up' ? 'delivered' : (wanted === 'paid' ? 'unfulfilled' : wanted);
+      if (canonicalState(reservation) === target && target !== 'exception') {
+        return res.json(adminView(reservation, exportRow, Boolean(stripe)));
+      }
       if ((target === 'packed' || target === 'label_created') && !override) {
         try {
           requireVerified(reservation, { admin, override: false });

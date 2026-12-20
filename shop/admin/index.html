@@ -79,61 +79,91 @@
           <label>Date <input type="date" data-queue-date></label>
           <button type="button" data-refresh>Refresh</button>
           <button type="button" data-print-paid>Print slips for all paid</button>
-          <button type="button" data-print-labels>Print labels for selected</button>
-          <button type="button" class="ghost" data-clear-selection>Clear selection</button>
+          <button type="button" data-print-labels hidden>Print labels for selected</button>
+          <button type="button" class="ghost" data-clear-selection hidden>Clear selection</button>
           <button type="button" data-batch-handoff>Batch handoff today’s labeled orders</button>
         </div>
         <p class="hint">Fulfillment: <b>unfulfilled</b> → <b>picking</b> → verify SKUs → <b>packed</b> → buy a 4×6 label → <b>label created</b> → <b>handed off</b> → <b>in transit</b> → <b>delivered</b>, or flag <b>exception</b>. Legacy paid / packed / shipped / picked up orders still appear. Select the ship orders you want, then print mailing labels on Avery 5163 stock (4×2 inch, 10 per letter sheet). Print at actual size, not shrink to fit. Printing does not buy postage and does not mark an order shipped. A selection kept from another filter is listed below and is not printed unless you include it. Clear selection clears every order, including hidden ones. If one address does not fit, the whole selection is not printed. This page cannot change a ship-to address. Loading this page never contacts Stripe. Cafe pickup orders cannot be selected. Use Work order to verify quantities, enter scale weight, print a packing slip, buy or reprint a native 4×6 carrier label, and record handoff notes. Browser and AirPrint dialogs always ask you to confirm the Rollo printer and 4×6 paper — printing is never silent. Customer-paid shipping ($4.95 or free) stays separate from the actual label cost.</p>
-        <section class="card work-panel" data-work-panel hidden>
-          <h2>Work order <span data-work-order></span></h2>
+        <div class="fulfillment-layout" data-fulfillment-layout>
+        <div class="fulfillment-side" data-fulfillment-side>
+        <section class="card work-panel" data-work-panel hidden tabindex="-1">
+          <div class="work-head">
+            <h2>Work order <span data-work-order></span></h2>
+            <button type="button" class="ghost" data-work-close>Close</button>
+          </div>
           <p class="small" data-work-state></p>
-          <div data-work-verify></div>
-          <p class="small" data-work-progress></p>
-          <div class="actions">
-            <button type="button" data-work-start>Start picking</button>
+          <p class="work-path-label" data-work-path-label>Fulfillment path</p>
+          <ol class="workflow" data-work-path></ol>
+          <p class="small" data-work-address></p>
+          <div class="next-action" data-work-next>
+            <p class="next-kicker">Next action</p>
+            <p data-work-next-text></p>
+          </div>
+          <div class="verify-block" data-work-verify-block>
+            <h3>Check items before packing</h3>
+            <p class="hint">Count each item in hand. Enter the quantity you counted, then confirm. This records that the order contents match. Packing stays blocked until every line matches.</p>
+            <div data-work-verify></div>
+            <p class="small" data-work-progress></p>
+          </div>
+          <div class="actions" data-work-primary>
             <button type="button" data-work-pack>Mark packed</button>
             <button type="button" class="ghost" data-work-slip>Print packing slip</button>
             <button type="button" class="ghost" data-work-override data-admin-only>Admin override verification</button>
           </div>
-          <div class="shipping-grid">
-            <label>Preset <select data-work-preset></select></label>
-            <label>Scale unit
-              <select data-work-scale-unit>
-                <option value="oz">oz</option>
-                <option value="lb_oz">lb + oz</option>
-                <option value="g">grams</option>
-              </select>
-            </label>
-            <label>Weight / oz <input data-work-oz inputmode="decimal"></label>
-            <label>Pounds <input data-work-lb inputmode="decimal"></label>
-            <label>Grams <input data-work-g inputmode="decimal"></label>
+          <div class="ship-only" data-work-ship-block>
+            <div class="shipping-grid">
+              <label>Preset <select data-work-preset></select></label>
+              <label>Scale unit
+                <select data-work-scale-unit>
+                  <option value="oz">oz</option>
+                  <option value="lb_oz">lb + oz</option>
+                  <option value="g">grams</option>
+                </select>
+              </label>
+              <label>Weight / oz <input data-work-oz inputmode="decimal"></label>
+              <label>Pounds <input data-work-lb inputmode="decimal"></label>
+              <label>Grams <input data-work-g inputmode="decimal"></label>
+            </div>
+            <div class="actions">
+              <button type="button" data-work-save-package>Save package & scale</button>
+              <button type="button" data-work-postage>Postage / rates</button>
+              <button type="button" data-work-print-label>Print 4×6 label</button>
+              <button type="button" class="ghost" data-work-reprint>Reprint purchased label</button>
+              <button type="button" data-work-label-created>Mark label created</button>
+            </div>
+            <p class="hint">Postage / rates opens the postage panel. It does not fetch a quote or buy postage by itself. Print opens the system or AirPrint dialog. Choose the Rollo Wireless printer and 4×6 paper. The shop cannot print in the background. The purchased 4×6 carrier label is the Rollo mailing label.</p>
+            <p class="small" data-work-postage-status></p>
+            <div class="shipping-grid" data-work-handoff-block>
+              <label>Handoff method <input data-work-handoff-method placeholder="USPS counter / pickup"></label>
+              <label>Acceptance scan note <input data-work-handoff-note placeholder="Counter receipt or scan sheet"></label>
+            </div>
+            <div class="actions">
+              <button type="button" data-work-handoff>Record handoff</button>
+              <button type="button" class="ghost" data-work-note>Save acceptance note</button>
+              <button type="button" data-work-transit>Mark in transit</button>
+              <button type="button" data-work-delivered>Mark delivered</button>
+            </div>
           </div>
-          <div class="actions">
-            <button type="button" data-work-save-package>Save package & scale</button>
-            <button type="button" data-work-postage>Postage / rates</button>
-            <button type="button" data-work-print-label>Print 4×6 label</button>
-            <button type="button" class="ghost" data-work-reprint>Reprint purchased label</button>
-            <button type="button" data-work-label-created>Mark label created</button>
+          <div class="actions pickup-only" data-work-pickup-block hidden>
+            <button type="button" data-work-picked-up>Mark picked up</button>
           </div>
-          <p class="hint">Print opens the system or AirPrint dialog. Choose the Rollo Wireless printer and 4×6 paper. The shop cannot print in the background.</p>
-          <div class="shipping-grid">
-            <label>Handoff method <input data-work-handoff-method placeholder="USPS counter / pickup"></label>
-            <label>Acceptance scan note <input data-work-handoff-note placeholder="Counter receipt or scan sheet"></label>
-          </div>
-          <div class="actions">
-            <button type="button" data-work-handoff>Record handoff</button>
-            <button type="button" class="ghost" data-work-note>Save acceptance note</button>
-            <button type="button" data-work-transit>Mark in transit</button>
-            <button type="button" data-work-delivered>Mark delivered</button>
-            <button type="button" class="ghost" data-work-exception>Flag exception</button>
-            <button type="button" class="ghost" data-work-close>Close</button>
-          </div>
-          <ol class="log" data-work-audit></ol>
+          <details class="more-actions" data-work-more>
+            <summary>More actions</summary>
+            <p class="hint">These controls stay available. Start picking is optional and only records that picking began. Mark packed means the counted items are in the mailer or ready at the counter.</p>
+            <div class="actions">
+              <button type="button" class="ghost" data-work-start>Start picking</button>
+              <button type="button" class="ghost" data-work-exception>Flag exception</button>
+            </div>
+          </details>
+          <details class="more-actions" data-work-activity>
+            <summary>Activity</summary>
+            <ol class="log" data-work-audit></ol>
+          </details>
           <p class="error" data-work-error></p>
         </section>
-        <section class="card shipping-panel" data-shipping-panel hidden>
+        <section class="card shipping-panel" data-shipping-panel hidden tabindex="-1">
           <h2>Postage for <span data-shipping-order></span></h2>
-          <p class="hint">Validate the origin and destination, enter the mailer weight and size, get live rates, then pick one rate and buy the label. Buying a label does not mark the order shipped. The $4.95 / free shipping the customer paid is not the carrier label cost.</p>
+          <p class="hint">Validate the origin and destination, enter the mailer weight and size, get live rates, then pick one rate and buy the label. Buying a label does not mark the order shipped. The $4.95 / free shipping the customer paid is not the carrier label cost. Opening this panel does not request a quote.</p>
           <p data-shipping-costs></p>
           <p class="small" data-shipping-status></p>
           <div class="shipping-grid">
@@ -186,6 +216,7 @@
           <p class="hint">The print dialog will ask you to pick the Rollo Wireless printer and 4×6 paper. Confirm that dialog — the browser cannot print a label silently.</p>
           <p class="error" data-shipping-error></p>
         </section>
+        <section class="card slip-preview" data-slip-preview hidden></section>
         <section class="label-print" data-label-print hidden>
           <div class="label-print-toolbar">
             <strong>4×6 carrier label</strong>
@@ -198,11 +229,15 @@
         <p class="hidden-selection" data-hidden-selection hidden></p>
         <label class="include-hidden" data-include-hidden-label hidden><input type="checkbox" data-include-hidden> Include hidden orders in this print</label>
         <p class="error label-warning" data-label-warning hidden></p>
+        </div>
+        <div class="fulfillment-list" data-fulfillment-list>
         <table class="orders">
-          <thead><tr><th><input type="checkbox" data-select-ship aria-label="Select ship orders shown"></th><th>Order</th><th>Paid</th><th>Customer</th><th>Items</th><th>Type</th><th>Total</th><th>Status</th><th></th></tr></thead>
+          <thead><tr><th class="select-col" hidden><input type="checkbox" data-select-ship aria-label="Select ship orders shown"></th><th>Order</th><th>Paid</th><th>Customer</th><th>Items</th><th>Type</th><th>Total</th><th>Status</th><th></th></tr></thead>
           <tbody data-orders></tbody>
         </table>
         <p data-orders-empty hidden>No orders in this view.</p>
+        </div>
+        </div>
       </section>
 
       <section data-panel="stock" data-admin-only hidden>

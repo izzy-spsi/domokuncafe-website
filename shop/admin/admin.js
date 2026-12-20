@@ -246,11 +246,10 @@
   function actionsFor(order) {
     var box = el('div', { class: 'actions' });
     var s = order.fulfillmentStatus;
-    box.appendChild(el('button', { type: 'button', class: 'ghost', text: 'Packing slip', onclick: function () { printSlips([order]); } }));
     box.appendChild(el('button', { type: 'button', text: 'Work order', onclick: function () { openWork(order); } }));
+    box.appendChild(el('button', { type: 'button', class: 'ghost', text: 'Packing slip', onclick: function () { printPackingSlip(order.id); } }));
     if (order.fulfillmentType === 'ship') {
-      box.appendChild(el('button', { type: 'button', class: 'ghost', text: 'Mailing label', onclick: function () { printMailingLabels([order]); } }));
-      box.appendChild(el('button', { type: 'button', class: 'ghost', text: 'Postage', onclick: function () { openShipping(order); } }));
+      box.appendChild(el('button', { type: 'button', class: 'ghost', text: 'Postage', onclick: function () { openPostageFor(order.id); } }));
     }
     if (!order.detailsLoaded) {
       box.appendChild(el('p', { class: 'small', 'data-missing-details': order.id, text: order.missingMessage || 'Customer details are not stored on this order yet.' }));
@@ -417,7 +416,7 @@
           ? el('div', { class: 'small', text: 'Customer shipping ' + money(order.postage.customerShippingCents) })
           : null);
       body.appendChild(el('tr', {}, [
-        el('td', {}, [selectBox(order)]),
+        el('td', { class: 'select-col', hidden: 'hidden' }, [selectBox(order)]),
         el('td', {}, [el('strong', { text: shortId(order.id) }), el('div', { class: 'small', text: order.id })]),
         el('td', { text: when(order.date) }),
         el('td', {}, [el('div', { text: order.customerName || '—' }), el('div', { class: 'small', text: order.email || '' })]),
@@ -459,7 +458,26 @@
   $('[data-print-paid]').addEventListener('click', function () {
     var paid = state.orders.filter(function (o) { return o.fulfillmentStatus === 'paid'; });
     if (!paid.length) return alert('No paid orders waiting.');
-    printSlips(paid);
+    Promise.all(paid.map(function (order) {
+      return api('/api/admin/orders/' + encodeURIComponent(order.id) + '/packing-slip').then(function (data) {
+        return {
+          id: data.orderId,
+          date: data.date,
+          lines: data.lines,
+          fulfillmentType: data.fulfillmentType,
+          customerName: data.customerName,
+          email: order.email || '',
+          phone: order.phone || '',
+          shipTo: data.shipTo || [],
+          shippingAddress: order.shippingAddress || null,
+        };
+      });
+    })).then(function (slips) {
+      if (!slips.length) return;
+      showSlipPreview(slips[0]);
+      var preview = $('[data-slip-preview]');
+      slips.slice(1).forEach(function (order) { preview.appendChild(slip(order)); });
+    }).catch(function (error) { alert(error.message); });
   });
   $('[data-select-ship]').addEventListener('change', function (event) {
     visible().forEach(function (order) {
@@ -497,13 +515,16 @@
 
   function slip(order) {
     var pickup = order.fulfillmentType === 'pickup';
-    var to = pickup
-      ? [order.customerName || '(name on order)', order.phone || '', 'CAFE PICKUP — hold at counter']
-      : addressLines(order.shippingAddress);
-    var rows = order.lines.map(function (l) {
+    var to = Array.isArray(order.shipTo) && order.shipTo.length
+      ? order.shipTo
+      : (pickup
+        ? [order.customerName || '(name on order)', order.phone || '', 'CAFE PICKUP — hold at counter']
+        : addressLines(order.shippingAddress));
+    if (!to.length) to = [pickup ? 'Pickup name is not stored on this order.' : 'Ship-to address is not stored on this order.'];
+    var rows = (order.lines || []).map(function (l) {
       return el('tr', {}, [el('td', { class: 'check', text: '☐' }), el('td', { text: l.product }), el('td', { text: l.sku }), el('td', { text: String(l.qty) })]);
     });
-    var units = order.lines.reduce(function (sum, l) { return sum + l.qty; }, 0);
+    var units = (order.lines || []).reduce(function (sum, l) { return sum + l.qty; }, 0);
     return el('section', { class: 'slip' }, [
       el('header', {}, [
         el('div', {}, [el('img', { src: '/domo-cafe-logo-transparent.png', alt: 'Domo Cafe' }), el('h1', { text: 'Packing slip' })]),
@@ -602,6 +623,47 @@
 
   function printSlips(orders) {
     openPrint(orders.map(slip));
+  }
+
+  function packingSlipOrder(data, listed) {
+    listed = listed || {};
+    return {
+      id: data.orderId,
+      date: data.date,
+      lines: data.lines,
+      fulfillmentType: data.fulfillmentType,
+      customerName: data.customerName,
+      email: listed.email || '',
+      phone: listed.phone || '',
+      shipTo: data.shipTo || [],
+      shippingAddress: listed.shippingAddress || null,
+    };
+  }
+
+  function showSlipPreview(order) {
+    var preview = $('[data-slip-preview]');
+    if (!preview) return;
+    preview.hidden = false;
+    preview.textContent = '';
+    preview.appendChild(el('p', { class: 'hint', text: 'Packing slip preview. Printing does not buy postage.' }));
+    preview.appendChild(el('button', {
+      type: 'button',
+      text: 'Open print dialog',
+      onclick: function () { printSlips([order]); },
+    }));
+    preview.appendChild(slip(order));
+    setWorkOpen(true);
+    focusPanel(preview);
+  }
+
+  function printPackingSlip(orderId) {
+    return api('/api/admin/orders/' + encodeURIComponent(orderId) + '/packing-slip').then(function (data) {
+      var listed = state.orders.find(function (row) { return row.id === orderId; }) || {};
+      showSlipPreview(packingSlipOrder(data, listed));
+    }).catch(function (error) {
+      if (state.workId === orderId) workError(error.message);
+      else alert(error.message);
+    });
   }
 
   function addressBlock(title, lines) {
@@ -882,6 +944,16 @@
       list.appendChild(row);
     });
     $('[data-ship-label-actions]').hidden = !(shipment.status === 'purchased' || shipment.status === 'uncertain' || shipment.status === 'refund_queued' || shipment.status === 'purchasing' || shipment.label_url);
+    if (view.config && view.config.configured === false) {
+      $('[data-shipping-status]').textContent = 'Shipping labels are not configured on this shop server. No rates were requested.';
+    }
+  }
+
+  function focusPanel(panel) {
+    if (!panel) return;
+    panel.hidden = false;
+    if (typeof panel.scrollIntoView === 'function') panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    try { panel.focus({ preventScroll: true }); } catch (error) { panel.focus(); }
   }
 
   function openShipping(order) {
@@ -896,10 +968,25 @@
     $('[data-ship-state]').value = address.state || '';
     $('[data-ship-zip]').value = address.postalCode || '';
     shippingPanel().hidden = false;
+    setWorkOpen(true);
+    focusPanel(shippingPanel());
     api('/api/admin/orders/' + encodeURIComponent(order.id) + '/shipping').then(function (view) {
       fillParcel(view.defaultParcel || (view.shipment && view.shipment.parcel));
       renderShipping(view);
-    }).catch(function (error) { shippingError(error.message); });
+    }).catch(function (error) { shippingError(error.message); workError(error.message); });
+  }
+
+  function openPostageFor(orderId) {
+    workError('');
+    var status = $('[data-work-postage-status]');
+    if (status) status.textContent = 'Opening the postage panel. No quote has been requested yet.';
+    return api('/api/admin/orders/' + encodeURIComponent(orderId)).then(function (order) {
+      openShipping(order);
+      if (status) status.textContent = 'Postage panel is open. No quote has been obtained. Use Get rates after checking the address and weight. This does not buy postage.';
+    }).catch(function (error) {
+      workError(error.message);
+      if (status) status.textContent = error.message;
+    });
   }
 
   function shippingPost(path, body) {
@@ -993,12 +1080,170 @@
       .catch(function (error) { workError(error.message); });
   }
 
+  function setWorkOpen(open) {
+    var layout = $('[data-fulfillment-layout]');
+    var screen = document.querySelector('.screen');
+    if (layout) layout.classList.toggle('work-open', Boolean(open));
+    if (screen) screen.classList.toggle('work-open', Boolean(open));
+  }
+
+  function recordedStates(order) {
+    var seen = {};
+    var history = order.history || [];
+    history.forEach(function (row) {
+      var status = row && row.status;
+      if (!status) return;
+      if (status === 'paid') seen.unfulfilled = true;
+      else if (status === 'shipped') seen.in_transit = true;
+      else if (status === 'picked_up') seen.delivered = true;
+      else seen[status] = true;
+    });
+    ((order.fulfillment && order.fulfillment.auditLog) || []).forEach(function (row) {
+      if (row && row.to) {
+        if (row.to === 'picked_up') seen.delivered = true;
+        else seen[row.to] = true;
+      }
+    });
+    var current = stateOf(order);
+    if (current === 'picked_up') current = 'delivered';
+    if (current) seen[current] = true;
+    return seen;
+  }
+
+  function workflowStages(order) {
+    var pickup = order.fulfillmentType === 'pickup';
+    var path = pickup
+      ? [
+        { id: 'unfulfilled', label: 'Unfulfilled' },
+        { id: 'picking', label: 'Picking' },
+        { id: 'packed', label: 'Packed' },
+        { id: 'delivered', label: 'Picked up' },
+      ]
+      : [
+        { id: 'unfulfilled', label: 'Unfulfilled' },
+        { id: 'picking', label: 'Picking' },
+        { id: 'packed', label: 'Packed' },
+        { id: 'label_created', label: 'Label created' },
+        { id: 'handed_off', label: 'Handed off' },
+        { id: 'in_transit', label: 'In transit' },
+        { id: 'delivered', label: 'Delivered' },
+      ];
+    var current = stateOf(order);
+    if (current === 'picked_up') current = 'delivered';
+    var seen = recordedStates(order);
+    var currentIndex = path.findIndex(function (stage) { return stage.id === current; });
+    return path.map(function (stage, index) {
+      var status = 'upcoming';
+      if (current === 'exception') {
+        status = seen[stage.id] ? 'done' : 'upcoming';
+      } else if (stage.id === current) status = 'current';
+      else if (seen[stage.id] && (currentIndex === -1 || index < currentIndex)) status = 'done';
+      else if (currentIndex !== -1 && index < currentIndex && !seen[stage.id]) status = 'skipped';
+      return { id: stage.id, label: stage.label, status: status };
+    }).concat(current === 'exception' ? [{ id: 'exception', label: 'Exception', status: 'exception' }] : []);
+  }
+
+  function nextActionText(order) {
+    var pickup = order.fulfillmentType === 'pickup';
+    var current = stateOf(order);
+    var verified = order.fulfillment && order.fulfillment.verification && order.fulfillment.verification.complete;
+    if (current === 'exception') return 'This order is flagged as an exception. An admin can resolve it. Staff can still read the history.';
+    if (current === 'delivered' || current === 'picked_up') {
+      return pickup ? 'This cafe pickup is complete.' : 'This shipment is marked delivered.';
+    }
+    if (pickup) {
+      if (current === 'unfulfilled' || current === 'picking' || current === 'paid') {
+        return verified
+          ? 'Items are confirmed. Mark packed when they are ready at the counter.'
+          : 'Count each item, confirm the quantity, then mark packed when the order is ready at the counter.';
+      }
+      if (current === 'packed') return 'Check the customer name, then mark picked up when they collect the order.';
+      return 'Cafe pickup: mark packed after checking items, then mark picked up.';
+    }
+    if (current === 'unfulfilled' || current === 'paid') {
+      return verified
+        ? 'Items are confirmed. Put them in the mailer, then mark packed.'
+        : 'Count each item and confirm the quantity. Then put the items in the mailer and mark packed.';
+    }
+    if (current === 'picking') {
+      return verified
+        ? 'Items are confirmed. Put them in the mailer, then mark packed.'
+        : 'Finish counting and confirming each item, then mark packed.';
+    }
+    if (current === 'packed') return 'Save the package and scale weight, then open Postage / rates. Opening that panel does not get a quote or buy postage.';
+    if (current === 'label_created') return 'Print the purchased 4×6 carrier label, then record handoff after the carrier accepts the parcel.';
+    if (current === 'handed_off') return 'Mark in transit after the carrier has the parcel.';
+    if (current === 'in_transit' || current === 'shipped') return 'Mark delivered when the shipment arrives.';
+    return 'Open the next unfinished step for this order.';
+  }
+
+  function auditText(row) {
+    var action = {
+      transition: 'Status change',
+      'transition.override': 'Admin status override',
+      verify: 'Confirmed item count',
+      'verify.override': 'Admin verification override',
+      package: 'Saved package and scale',
+      'acceptance.note': 'Saved acceptance note',
+      handoff: 'Recorded handoff',
+    }[row.action] || row.action;
+    var move = row.from || row.to ? (' · ' + label(row.from) + ' → ' + label(row.to)) : '';
+    return when(new Date(row.at).toISOString()) + ' · ' + (row.by || '') + ' · ' + action + move + (row.note ? ' · ' + row.note : '');
+  }
+
+  function markNextButtons(order) {
+    document.querySelectorAll('.next-primary').forEach(function (node) { node.classList.remove('next-primary'); });
+    var current = stateOf(order);
+    var pickup = order.fulfillmentType === 'pickup';
+    var verified = order.fulfillment && order.fulfillment.verification && order.fulfillment.verification.complete;
+    var target = null;
+    if (current === 'unfulfilled' || current === 'picking' || current === 'paid') target = verified ? $('[data-work-pack]') : null;
+    else if (pickup && current === 'packed') target = $('[data-work-picked-up]');
+    else if (!pickup && current === 'packed') target = $('[data-work-postage]');
+    else if (current === 'label_created') target = $('[data-work-print-label]');
+    else if (current === 'handed_off') target = $('[data-work-transit]');
+    else if (current === 'in_transit' || current === 'shipped') target = $('[data-work-delivered]');
+    if (target) target.classList.add('next-primary');
+    $('[data-work-start]').hidden = !(current === 'unfulfilled' || current === 'paid');
+    $('[data-work-pack]').hidden = !(current === 'unfulfilled' || current === 'picking' || current === 'paid');
+    $('[data-work-save-package]').hidden = pickup || !(current === 'packed' || current === 'picking' || current === 'unfulfilled');
+    $('[data-work-postage]').hidden = pickup;
+    $('[data-work-print-label]').hidden = pickup || !(current === 'label_created' || current === 'handed_off' || current === 'in_transit' || current === 'packed');
+    $('[data-work-reprint]').hidden = pickup;
+    $('[data-work-label-created]').hidden = pickup || current !== 'packed';
+    $('[data-work-handoff]').hidden = pickup || current !== 'label_created';
+    $('[data-work-note]').hidden = pickup;
+    var handoffBlock = $('[data-work-handoff-block]');
+    if (handoffBlock) handoffBlock.hidden = pickup || !(current === 'label_created' || current === 'handed_off' || current === 'in_transit' || current === 'shipped');
+    $('[data-work-transit]').hidden = pickup || !(current === 'handed_off' || current === 'label_created');
+    $('[data-work-delivered]').hidden = pickup || !(current === 'in_transit' || current === 'handed_off' || current === 'shipped');
+    $('[data-work-picked-up]').hidden = !pickup || current !== 'packed';
+    $('[data-work-verify-block]').hidden = current === 'delivered' || current === 'picked_up';
+    $('[data-work-ship-block]').hidden = pickup || current === 'unfulfilled' || current === 'picking' || current === 'paid';
+    $('[data-work-pickup-block]').hidden = !pickup;
+  }
+
   function renderWork(order) {
     if (!order) return;
     $('[data-work-panel]').hidden = false;
+    setWorkOpen(true);
     $('[data-work-order]').textContent = shortId(order.id);
     $('[data-work-state]').textContent = 'State: ' + label(stateOf(order))
       + (order.fulfillmentType === 'pickup' ? ' · cafe pickup' : ' · ship');
+    var path = $('[data-work-path]');
+    path.textContent = '';
+    workflowStages(order).forEach(function (stage) {
+      path.appendChild(el('li', {
+        class: stage.status,
+        text: stage.label + (stage.status === 'current' ? ' · current' : stage.status === 'done' ? ' · done' : stage.status === 'skipped' ? ' · not recorded' : ''),
+      }));
+    });
+    $('[data-work-path-label]').textContent = order.fulfillmentType === 'pickup' ? 'Cafe pickup path' : 'Shipping path';
+    var address = order.shippingAddress;
+    $('[data-work-address]').textContent = order.fulfillmentType === 'pickup'
+      ? ('Pickup for ' + (order.customerName || 'the customer'))
+      : (addressLines(address).join(' · ') || 'Ship-to address is not stored on this order.');
+    $('[data-work-next-text]').textContent = nextActionText(order);
     var box = $('[data-work-verify]');
     box.textContent = '';
     var lines = (order.fulfillment && order.fulfillment.verification && order.fulfillment.verification.lines) || order.lines || [];
@@ -1016,13 +1261,15 @@
     });
     var progress = order.fulfillment && order.fulfillment.verification;
     $('[data-work-progress]').textContent = progress
-      ? ('Verified ' + progress.verified + ' of ' + progress.total + (progress.complete ? ' · ready to pack' : ''))
+      ? ('Verified ' + progress.verified + ' of ' + progress.total + (progress.complete ? ' · ready to pack' : ' · count and confirm each line'))
       : '';
     var audit = $('[data-work-audit]');
     audit.textContent = '';
     ((order.fulfillment && order.fulfillment.auditLog) || []).slice().reverse().forEach(function (row) {
-      audit.appendChild(el('li', { text: when(new Date(row.at).toISOString()) + ' · ' + (row.by || '') + ' · ' + row.action + (row.note ? ' · ' + row.note : '') }));
+      audit.appendChild(el('li', { text: auditText(row) }));
     });
+    markNextButtons(order);
+    applyRole();
     api('/api/admin/package-presets').then(function (json) {
       var select = $('[data-work-preset]');
       select.textContent = '';
@@ -1034,14 +1281,23 @@
 
   function openWork(order) {
     if (!order || !order.id) return;
+    var firstOpen = state.workId !== order.id || $('[data-work-panel]').hidden;
     state.workId = order.id;
     workError('');
-    api('/api/admin/orders/' + encodeURIComponent(order.id)).then(renderWork).catch(function (error) { workError(error.message); });
+    var preview = $('[data-slip-preview]');
+    if (preview) preview.hidden = true;
+    api('/api/admin/orders/' + encodeURIComponent(order.id)).then(function (full) {
+      renderWork(full);
+      if (firstOpen) focusPanel($('[data-work-panel]'));
+    }).catch(function (error) { workError(error.message); });
   }
 
   $('[data-work-close]').addEventListener('click', function () {
     $('[data-work-panel]').hidden = true;
+    shippingPanel().hidden = true;
+    if ($('[data-slip-preview]')) $('[data-slip-preview]').hidden = true;
     state.workId = null;
+    setWorkOpen(false);
   });
   $('[data-work-start]').addEventListener('click', function () { workPost('/fulfillment/transition', { status: 'picking' }); });
   $('[data-work-pack]').addEventListener('click', function () { workPost('/fulfillment/transition', { status: 'packed' }); });
@@ -1057,10 +1313,7 @@
     if (reason) workPost('/fulfillment/override-verify', { reason: reason });
   });
   $('[data-work-slip]').addEventListener('click', function () {
-    api('/api/admin/orders/' + encodeURIComponent(state.workId) + '/packing-slip').then(function (slip) {
-      var order = state.orders.find(function (row) { return row.id === state.workId; });
-      printSlips([order || { id: slip.orderId, lines: slip.lines, fulfillmentType: slip.fulfillmentType, customerName: slip.customerName, date: slip.date, shippingAddress: {} }]);
-    }).catch(function (error) { workError(error.message); });
+    printPackingSlip(state.workId);
   });
   $('[data-work-save-package]').addEventListener('click', function () {
     var unit = $('[data-work-scale-unit]').value;
@@ -1070,8 +1323,10 @@
     workPost('/fulfillment/package', { presetId: $('[data-work-preset]').value, scale: scale });
   });
   $('[data-work-postage]').addEventListener('click', function () {
-    var order = state.orders.find(function (row) { return row.id === state.workId; });
-    if (order) openShipping(order);
+    openPostageFor(state.workId);
+  });
+  $('[data-work-picked-up]').addEventListener('click', function () {
+    workPost('/fulfillment/transition', { status: 'picked_up' });
   });
   $('[data-work-print-label]').addEventListener('click', function () {
     printNativeLabel(state.workId).catch(function (error) { workError(error.message); });
