@@ -40,7 +40,7 @@ const CANONICAL_TO_LEGACY = Object.freeze({
 });
 
 const SHIP_FORWARD = Object.freeze({
-  unfulfilled: ['picking', 'exception'],
+  unfulfilled: ['picking', 'packed', 'exception'],
   picking: ['packed', 'exception'],
   packed: ['label_created', 'exception'],
   label_created: ['handed_off', 'exception'],

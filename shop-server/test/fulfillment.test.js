@@ -260,14 +260,42 @@ test('legacy statuses normalize without rewriting stored paid orders', async () 
   }
 });
 
+test('verified ship orders can pack from unfulfilled without start picking', async () => {
+  const s = stores();
+  const fake = createFakeShippo();
+  const app = await boot(s, fake);
+  try {
+    const id = await paidOrder(s.inventory, app.handleStripeEvent, 'home', { id: 'cs_pack_direct' });
+    const blocked = await call(app.server, 'POST', '/api/admin/orders/' + id + '/fulfillment/transition', { status: 'packed' }, TOKEN);
+    assert.equal(blocked.status, 409);
+    assert.equal((await verify(app.server, id, TOKEN)).status, 200);
+    const packed = await call(app.server, 'POST', '/api/admin/orders/' + id + '/fulfillment/transition', { status: 'packed' }, TOKEN);
+    assert.equal(packed.status, 200);
+    assert.equal(packed.json.fulfillmentState, 'packed');
+    assert.equal(packed.json.fulfillment.auditLog.some((row) => row.action === 'transition' && row.from === 'unfulfilled' && row.to === 'packed'), true);
+    assert.equal(packed.json.fulfillment.auditLog.some((row) => row.to === 'picking'), false);
+
+    const pickup = await paidOrder(s.inventory, app.handleStripeEvent, 'cafe', { id: 'cs_pick_direct' });
+    assert.equal((await call(app.server, 'POST', '/api/admin/orders/' + pickup + '/fulfillment/verify', {
+      lines: [{ variantId: 'pink-classic', verifiedQty: 1 }],
+    }, TOKEN)).status, 200);
+    const pickupPacked = await call(app.server, 'POST', '/api/admin/orders/' + pickup + '/fulfillment/transition', { status: 'packed' }, TOKEN);
+    assert.equal(pickupPacked.json.fulfillmentState, 'packed');
+    const picked = await call(app.server, 'POST', '/api/admin/orders/' + pickup + '/fulfillment/transition', { status: 'picked_up' }, TOKEN);
+    assert.equal(picked.json.fulfillmentState, 'delivered');
+  } finally {
+    app.close();
+  }
+});
+
 test('eight canonical states, invalid transitions, and pickup cafe path', async () => {
   const s = stores();
   const fake = createFakeShippo();
   const app = await boot(s, fake);
   try {
     const id = await paidOrder(s.inventory, app.handleStripeEvent, 'home', { id: 'cs_states' });
-    const skip = await call(app.server, 'POST', '/api/admin/orders/' + id + '/fulfillment/transition', { status: 'packed' }, TOKEN);
-    assert.equal(skip.status, 400);
+    const unverifiedSkip = await call(app.server, 'POST', '/api/admin/orders/' + id + '/fulfillment/transition', { status: 'packed' }, TOKEN);
+    assert.equal(unverifiedSkip.status, 409);
 
     assert.equal((await call(app.server, 'POST', '/api/admin/orders/' + id + '/fulfillment/transition', { status: 'picking' }, TOKEN)).json.fulfillmentState, 'picking');
     const unverified = await call(app.server, 'POST', '/api/admin/orders/' + id + '/fulfillment/transition', { status: 'packed' }, TOKEN);
