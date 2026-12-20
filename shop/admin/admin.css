@@ -146,8 +146,17 @@ body.measuring-labels .slips {
 
 @media print {
   body { background: #fff; }
-  body.printing .screen { display: none; }
-  body.printing .slips { display: block; visibility: visible; position: static; }
+  /* Packing-slip print layout cannot depend only on body.printing.
+     iPhone Safari fires afterprint before it builds the preview, which
+     used to drop that class and print the whole admin page. */
+  body.printing .screen,
+  body:has([data-slips].print-ready) .screen { display: none; }
+  body.printing .slips,
+  [data-slips].print-ready { display: block; visibility: visible; position: static; }
+  body.printing .slip,
+  [data-slips].print-ready .slip { break-after: page; page-break-after: always; }
+  body.printing .slip:last-child,
+  [data-slips].print-ready .slip:last-child { break-after: auto; page-break-after: auto; }
   body.printing-label .screen, body.printing-label .slips { display: none; }
   body.printing-label .label-print { display: block; }
   body.printing-label .label-print-toolbar, body.printing-label .hint { display: none; }
