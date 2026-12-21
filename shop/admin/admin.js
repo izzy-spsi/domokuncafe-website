@@ -929,6 +929,69 @@
     $('[data-ship-distance]').value = parcel.distance_unit || 'in';
   }
 
+  function selectPresetOption(select, presetId) {
+    if (!select || !presetId) return;
+    var match = Array.prototype.some.call(select.options, function (option) { return option.value === presetId; });
+    if (match) select.value = presetId;
+  }
+
+  function presetIdForQty(presets, qty) {
+    var n = Number(qty) || 1;
+    var match = (presets || []).find(function (preset) {
+      return preset.id !== 'custom' && n >= Number(preset.minQty) && n <= Number(preset.maxQty);
+    });
+    return match ? match.id : '';
+  }
+
+  function orderSetCount(order) {
+    return ((order && order.lines) || []).reduce(function (sum, line) {
+      return sum + (Number(line.qty) || 0);
+    }, 0) || 1;
+  }
+
+  function defaultOzForQty(qty) {
+    var n = Number(qty) || 1;
+    return String(Math.round(n * 1.5 * 1000) / 1000);
+  }
+
+  function savedPackage(order) {
+    return order && order.fulfillment && order.fulfillment.package ? order.fulfillment.package : null;
+  }
+
+  function fillWorkScale(order, presets) {
+    var saved = savedPackage(order);
+    var qty = orderSetCount(order);
+    var presetId = (saved && saved.presetId) || presetIdForQty(presets, qty);
+    var preset = (presets || []).find(function (item) { return item.id === presetId; }) || null;
+    var parcel = saved && saved.parcel ? saved.parcel : null;
+    var scale = saved && saved.scale ? saved.scale : null;
+    selectPresetOption($('[data-work-preset]'), presetId);
+    $('[data-work-lb]').value = '';
+    $('[data-work-g]').value = '';
+    if (scale && (scale.unit === 'g' || scale.unit === 'grams')) {
+      $('[data-work-scale-unit]').value = 'g';
+      $('[data-work-g]').value = scale.grams != null ? String(scale.grams) : (parcel && parcel.weight) || '';
+      $('[data-work-oz]').value = '';
+      return;
+    }
+    if (scale && (scale.unit === 'lb_oz' || scale.unit === 'lb+oz')) {
+      $('[data-work-scale-unit]').value = 'lb_oz';
+      $('[data-work-lb]').value = scale.lb != null ? String(scale.lb) : '';
+      $('[data-work-oz]').value = scale.oz != null ? String(scale.oz) : '';
+      return;
+    }
+    $('[data-work-scale-unit]').value = 'oz';
+    if (parcel && parcel.weight && (!parcel.mass_unit || parcel.mass_unit === 'oz')) {
+      $('[data-work-oz]').value = String(parcel.weight);
+      return;
+    }
+    if (scale && scale.weight) {
+      $('[data-work-oz]').value = String(scale.weight);
+      return;
+    }
+    $('[data-work-oz]').value = (preset && preset.weight) || defaultOzForQty(qty);
+  }
+
   function ratesByPrice(rates) {
     return (rates || []).map(function (rate, index) {
       return { rate: rate, index: index };
@@ -1021,8 +1084,13 @@
     setWorkOpen(true);
     focusPanel(shippingPanel());
     api('/api/admin/orders/' + encodeURIComponent(order.id) + '/shipping').then(function (view) {
-      fillParcel(view.defaultParcel || (view.shipment && view.shipment.parcel));
+      var parcel = (view.shipment && view.shipment.parcel) || view.savedParcel || view.defaultParcel;
+      fillParcel(parcel);
       renderShipping(view);
+      var presetId = view.savedPresetId
+        || (view.defaultParcel && view.defaultParcel.id)
+        || presetIdForQty(view.config && view.config.presets, orderSetCount(order));
+      selectPresetOption($('[data-ship-preset]'), presetId);
     }).catch(function (error) { shippingError(error.message); workError(error.message); });
   }
 
@@ -1321,12 +1389,14 @@
     });
     markNextButtons(order);
     applyRole();
+    fillWorkScale(order, []);
     api('/api/admin/package-presets').then(function (json) {
       var select = $('[data-work-preset]');
       select.textContent = '';
       (json.presets || []).forEach(function (preset) {
         select.appendChild(el('option', { value: preset.id, text: preset.label }));
       });
+      fillWorkScale(order, json.presets || []);
     }).catch(function () {});
   }
 
@@ -1367,6 +1437,16 @@
   });
   $('[data-work-slip]').addEventListener('click', function () {
     printPackingSlip(state.workId);
+  });
+  $('[data-work-preset]').addEventListener('change', function (event) {
+    api('/api/admin/package-presets').then(function (json) {
+      var preset = (json.presets || []).find(function (item) { return item.id === event.target.value; });
+      if (!preset) return;
+      $('[data-work-scale-unit]').value = 'oz';
+      $('[data-work-oz]').value = preset.weight || '';
+      $('[data-work-lb]').value = '';
+      $('[data-work-g]').value = '';
+    }).catch(function (error) { workError(error.message); });
   });
   $('[data-work-save-package]').addEventListener('click', function () {
     var unit = $('[data-work-scale-unit]').value;
