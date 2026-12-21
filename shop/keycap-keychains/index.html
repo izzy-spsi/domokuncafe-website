@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-season="christmas">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,7 +7,10 @@
   <link rel="canonical" href="https://shop.domokuncafe.com/shop/">
   <title>Shop merch | Domo Cafe</title>
   <script src="/shop/meta-pixel.js"></script>
-  <script>location.replace('/shop/');</script>
+  <script src="/shop/festive-shop.js"></script>
+  <script>
+    location.replace('/shop/' + location.search + location.hash);
+  </script>
 </head>
 <body>
   <p><a href="/shop/">Shop merch</a></p>
