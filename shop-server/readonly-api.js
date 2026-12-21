@@ -155,10 +155,11 @@ function createReadonlyAccess({
   apiKey,
   inventory,
   publicSiteUrl,
+  catalog,
   rateLimit,
 }) {
   const key = apiKey == null ? '' : String(apiKey);
-  const store = createReadonlyStore(inventory);
+  const store = createReadonlyStore(inventory, catalog);
   const windowMs = (rateLimit && rateLimit.windowMs) || DEFAULT_RATE_WINDOW_MS;
   const max = (rateLimit && rateLimit.max) || DEFAULT_RATE_MAX;
   const limiter = createRateLimiter({ windowMs, max });

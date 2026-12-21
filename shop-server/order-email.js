@@ -32,14 +32,19 @@ function escapeHtml(value) {
     .replace(/"/g, '&quot;');
 }
 
-function itemLines(reservation) {
+function itemLines(reservation, catalog) {
   return (reservation.items || []).map((item) => {
     const qty = item.qty;
+    const sku = catalog && catalog.get(item.variantId);
+    const unit = sku && Number.isInteger(sku.priceCents) ? sku.priceCents : PRICE_CENTS;
+    const name = SET_NAMES[item.variantId]
+      ? SET_NAMES[item.variantId] + ' keycap keychain set'
+      : ((sku && ((sku.productName || '') + (sku.name ? ' — ' + sku.name : ''))) || 'Keycap keychain keycap keychain set');
     return {
-      name: (SET_NAMES[item.variantId] || 'Keycap keychain') + ' keycap keychain set',
+      name,
       qty,
-      unit: PRICE_CENTS,
-      amount: PRICE_CENTS * qty,
+      unit,
+      amount: unit * qty,
     };
   });
 }
@@ -70,9 +75,9 @@ function addressLines(address) {
   return [address.name, address.line1, address.line2, cityPostal, address.country].filter(Boolean);
 }
 
-function totals(reservation) {
+function totals(reservation, catalog) {
   const order = reservation.order || {};
-  const lines = itemLines(reservation);
+  const lines = itemLines(reservation, catalog);
   const subtotal = typeof order.amountSubtotal === 'number'
     ? order.amountSubtotal
     : lines.reduce((sum, line) => sum + line.amount, 0);
@@ -140,8 +145,8 @@ function oneLine(value) {
   return String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
 }
 
-function itemText(reservation) {
-  const lines = itemLines(reservation).map((line) => line.name + ' × ' + line.qty);
+function itemText(reservation, catalog) {
+  const lines = itemLines(reservation, catalog).map((line) => line.name + ' × ' + line.qty);
   return lines.length ? lines : ['No items stored'];
 }
 
@@ -229,7 +234,7 @@ function buildFulfillmentMessages(reservation, options) {
   const orderNumber = oneLine(reservation.id) || 'order';
   const customerEmail = oneLine(order.email);
   const customerName = oneLine(order.customerName) || 'not collected';
-  const items = itemText(reservation);
+  const items = itemText(reservation, opts.catalog);
   const alertTo = opts.alertTo || 'managers@domokuncafe.com';
   const signoff = ['Domo Cafe', PICKUP_ADDRESS, CONTACT_EMAIL, CONTACT_PHONE];
 
@@ -293,7 +298,7 @@ function buildFulfillmentMessages(reservation, options) {
 function buildOrderMessages(reservation, options) {
   const opts = options || {};
   const order = reservation.order || {};
-  const numbers = totals(reservation);
+  const numbers = totals(reservation, opts.catalog);
   const where = fulfillmentBlock(reservation);
   const orderNumber = reservation.id;
   const customerEmail = order.email || '';

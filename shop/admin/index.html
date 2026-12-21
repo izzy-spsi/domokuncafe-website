@@ -6,9 +6,9 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Merch orders (staff) | Domo Cafe</title>
   <link rel="icon" type="image/png" href="/domo-cafe-logo-transparent.png">
-  <link rel="stylesheet" href="/shop/admin/admin.css?v=ups-rates-view">
+  <link rel="stylesheet" href="/shop/admin/admin.css?v=catalog-admin">
   <script src="/shop/config.js"></script>
-  <script src="/shop/admin/admin.js?v=ups-rates-view" defer></script>
+  <script src="/shop/admin/admin.js?v=catalog-admin" defer></script>
 </head>
 <body>
   <div class="screen">
@@ -50,6 +50,7 @@
       <nav class="tabs">
         <button type="button" data-tab="orders" class="on">Orders</button>
         <button type="button" data-tab="stock" data-admin-only>Stock</button>
+        <button type="button" data-tab="catalog" data-admin-only>Catalog</button>
         <button type="button" data-tab="export" data-admin-only>Export</button>
         <button type="button" data-tab="users" data-admin-only>Users</button>
       </nav>
@@ -261,6 +262,69 @@
         </form>
         <h2>Recent count changes</h2>
         <ul data-adjustments class="log"></ul>
+      </section>
+
+      <section data-panel="catalog" data-admin-only hidden>
+        <p class="hint">New items start as <strong>Internal only</strong> and stay hidden from the shop until you publish them. Archive keeps historical orders intact.</p>
+        <div class="queue-tabs" data-catalog-filters>
+          <button type="button" data-catalog-filter="all" class="on">All</button>
+          <button type="button" data-catalog-filter="internal">Internal (Hidden)</button>
+          <button type="button" data-catalog-filter="live">Live on shop</button>
+          <button type="button" data-catalog-filter="archived">Archived</button>
+        </div>
+        <div class="toolbar">
+          <button type="button" data-catalog-add>＋ Add item</button>
+          <button type="button" class="ghost" data-catalog-refresh>Refresh</button>
+        </div>
+        <p class="error" data-catalog-error></p>
+        <div class="catalog-admin-list" data-catalog-list></div>
+        <p data-catalog-empty hidden>No items in this view.</p>
+        <form class="card catalog-form" data-catalog-form hidden>
+          <h2 data-catalog-form-title>Add item</h2>
+          <p class="hint" data-catalog-internal-note>This item starts as Internal only (hidden from shop) until you toggle it visible.</p>
+          <label>Product name <input name="productName" required maxlength="120" placeholder="Domo Cafe Tee"></label>
+          <label>Product group
+            <input name="productId" list="catalog-product-groups" required pattern="[a-z0-9-]+" placeholder="domo-tee">
+            <datalist id="catalog-product-groups" data-catalog-groups></datalist>
+          </label>
+          <label>Existing group
+            <select data-catalog-group-pick>
+              <option value="">New product group</option>
+            </select>
+          </label>
+          <label>Variant name <input name="name" maxlength="80" placeholder="Medium, Pink Classic, or Standard"></label>
+          <label class="catalog-span">Quick sizes
+            <span class="catalog-size-row">
+              <label><input type="checkbox" data-size="s"> S</label>
+              <label><input type="checkbox" data-size="m"> M</label>
+              <label><input type="checkbox" data-size="l"> L</label>
+              <label><input type="checkbox" data-size="xl"> XL</label>
+              <label><input type="checkbox" data-size="2xl"> 2XL</label>
+            </span>
+          </label>
+          <label>SKU id <input name="id" pattern="[a-z0-9-]+" placeholder="shirt-cafe-m"></label>
+          <label>Price ($) <input name="price" type="number" min="0.01" step="0.01" required placeholder="12.00"></label>
+          <label>Weight (oz) <input name="weightOz" type="number" min="0.1" step="0.1" required placeholder="1.5"></label>
+          <label>Royalty (%) <input name="royalty" type="number" min="0" max="100" step="0.1" value="8"></label>
+          <label>Sort order <input name="sortOrder" type="number" step="1" value="100"></label>
+          <label class="catalog-check"><input name="limitedRun" type="checkbox"> Limited Run</label>
+          <label>Badge text <input name="badgeText" maxlength="40" placeholder="Limited Run"></label>
+          <label class="catalog-span">Summary <input name="summary" maxlength="240" placeholder="Short one-line description"></label>
+          <label class="catalog-span">Description <textarea name="description" rows="3" maxlength="2000" placeholder="Fuller product detail copy"></textarea></label>
+          <label>Starting home stock <input name="homeStock" type="number" min="0" max="10000" step="1" value="0"></label>
+          <label>Starting cafe stock <input name="cafeStock" type="number" min="0" max="10000" step="1" value="0"></label>
+          <label class="catalog-span">Photo
+            <input name="photo" type="file" accept="image/jpeg,image/png,image/webp">
+            <img class="catalog-preview" data-catalog-preview alt="" hidden>
+          </label>
+          <label class="catalog-check" data-catalog-visible-row hidden><input name="visible" type="checkbox"> Visible on shop</label>
+          <label class="catalog-check" data-catalog-archived-row hidden><input name="archived" type="checkbox"> Archived</label>
+          <div class="actions catalog-span">
+            <button type="submit" data-catalog-save>Save item</button>
+            <button type="button" class="ghost" data-catalog-cancel>Cancel</button>
+          </div>
+          <p class="error" data-catalog-form-error></p>
+        </form>
       </section>
 
       <section data-panel="users" data-admin-only hidden>

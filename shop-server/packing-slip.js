@@ -35,7 +35,7 @@ function addressLines(order, reservation) {
   ].filter(Boolean);
 }
 
-function packingSlipForOrder(reservation) {
+function packingSlipForOrder(reservation, catalog) {
   if (!reservation || reservation.status !== 'fulfilled') {
     const error = new Error('Order not found.');
     error.status = 404;
@@ -44,7 +44,7 @@ function packingSlipForOrder(reservation) {
   const order = reservation.order || {};
   const verification = verificationProgress(reservation);
   const lines = (reservation.items || []).map((item) => {
-    const variant = VARIANTS[item.variantId] || {};
+    const variant = (catalog && catalog.get(item.variantId)) || VARIANTS[item.variantId] || {};
     const verified = (verification.lines || []).find((row) => row.variantId === item.variantId) || {};
     return {
       variantId: item.variantId,

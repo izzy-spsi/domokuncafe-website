@@ -196,7 +196,7 @@ function shippingError(res, error) {
   res.status(status).json(payload);
 }
 
-function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, exportRow, users, notifyFulfillment, shipping, presets }) {
+function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, exportRow, users, notifyFulfillment, shipping, presets, catalog }) {
   const router = express.Router();
 
   router.use((req, res, next) => {
@@ -538,7 +538,7 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
   router.get('/orders/:id/packing-slip', (req, res, next) => {
     try {
       const reservation = inventory.get(req.params.id);
-      res.json(packingSlipForOrder(reservation));
+      res.json(packingSlipForOrder(reservation, catalog));
     } catch (error) {
       next(error);
     }
@@ -635,9 +635,15 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
       const reservation = inventory.get(req.params.id);
       if (!reservation || reservation.status !== 'fulfilled') return res.status(404).json({ error: 'Order not found.' });
       const qty = (reservation.items || []).reduce((sum, item) => sum + item.qty, 0);
-      const preset = body.presetId && presets
+      const foundPreset = body.presetId && presets
         ? (presets.list().find((item) => item.id === body.presetId) || presets.forQty(qty))
         : (presets ? presets.forQty(qty) : null);
+      const preset = foundPreset ? Object.assign({}, foundPreset) : null;
+      if (preset && catalog) {
+        const { parcelWeightOz } = require('./catalog-store');
+        const { formatOz } = require('./shipping/config');
+        preset.weight = formatOz(parcelWeightOz(reservation.items, catalog));
+      }
       let parcelInput = Object.assign({}, preset || {}, body.parcel || {});
       if (body.scale) {
         const mass = scaleToParcelMass(body.scale);
@@ -979,23 +985,28 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
     const stock = inventory.publicStock().variants;
     const held = inventory.heldCounts();
     const shared = Boolean(inventory.sharedStock);
-    const variants = Object.keys(VARIANTS).map((id) => (shared ? {
-      variantId: id,
-      sku: VARIANTS[id].sku,
-      name: VARIANTS[id].name,
-      sharedAvailable: stock[id].shared,
-      sharedHeldInCheckout: (held[id] && held[id].shared) || 0,
-      cafeHeldInCheckout: (held[id] && held[id].cafe) || 0,
-      homeHeldInCheckout: (held[id] && held[id].home) || 0,
-    } : {
-      variantId: id,
-      sku: VARIANTS[id].sku,
-      name: VARIANTS[id].name,
-      cafeAvailable: stock[id].cafe,
-      homeAvailable: stock[id].home,
-      cafeHeldInCheckout: (held[id] && held[id].cafe) || 0,
-      homeHeldInCheckout: (held[id] && held[id].home) || 0,
-    }));
+    const catalogIds = catalog ? catalog.ids({ includeArchived: true }) : Object.keys(VARIANTS);
+    const variants = catalogIds.map((id) => {
+      const sku = (catalog && catalog.get(id)) || VARIANTS[id] || {};
+      const row = stock[id] || {};
+      return shared ? {
+        variantId: id,
+        sku: sku.sku,
+        name: sku.name || id,
+        sharedAvailable: row.shared || 0,
+        sharedHeldInCheckout: (held[id] && held[id].shared) || 0,
+        cafeHeldInCheckout: (held[id] && held[id].cafe) || 0,
+        homeHeldInCheckout: (held[id] && held[id].home) || 0,
+      } : {
+        variantId: id,
+        sku: sku.sku,
+        name: sku.name || id,
+        cafeAvailable: row.cafe || 0,
+        homeAvailable: row.home || 0,
+        cafeHeldInCheckout: (held[id] && held[id].cafe) || 0,
+        homeHeldInCheckout: (held[id] && held[id].home) || 0,
+      };
+    });
     const payload = { variants, adjustments: inventory.adjustments().slice(-50).reverse() };
     if (shared) Object.assign(payload, { stockMode: 'shared', otherPoolHolds: inventory.otherPoolHolds() });
     if (inventory.requireConfirmed) {
@@ -1038,7 +1049,11 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
       if (req.query.since && Number.isNaN(since)) return res.status(400).json({ error: 'since must be an ISO date.' });
       const pick = () => inventory.listOrders().filter((reservation) => !since || (reservation.fulfilledAt || 0) >= since);
       const royaltyRates = {};
-      for (const id of Object.keys(VARIANTS)) royaltyRates[id] = royaltyRate(id);
+      const royaltyIds = catalog ? catalog.ids({ includeArchived: true }) : Object.keys(VARIANTS);
+      for (const id of royaltyIds) {
+        const sku = catalog && catalog.get(id);
+        royaltyRates[id] = sku && typeof sku.royaltyRate === 'number' ? sku.royaltyRate : royaltyRate(id);
+      }
       res.json({
         source: 'domo-merch-shop',
         generatedAt: new Date().toISOString(),
@@ -1049,6 +1064,94 @@ function createAdminRouter({ adminToken, inventory, stripe, refreshOrder, export
         royaltyRates,
         orders: pick().map((reservation) => exportRow(reservation)),
       });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  function catalogStockPayload() {
+    const stock = inventory.publicStock().variants;
+    const held = inventory.heldCounts();
+    return catalog.list()
+      .sort((a, b) => (a.sortOrder - b.sortOrder) || a.id.localeCompare(b.id))
+      .map((sku) => {
+        const row = stock[sku.id] || {};
+        const heldRow = held[sku.id] || {};
+        return Object.assign({}, sku, {
+          homeStock: row.home || 0,
+          cafeStock: row.cafe || 0,
+          sharedStock: row.shared,
+          reservedHome: heldRow.home || 0,
+          reservedCafe: heldRow.cafe || 0,
+          reservedShared: heldRow.shared || 0,
+        });
+      });
+  }
+
+  router.get('/catalog', requireAdmin, (req, res) => {
+    if (!catalog) return res.status(503).json({ error: 'Catalog is not configured.' });
+    res.json({ items: catalogStockPayload() });
+  });
+
+  router.post('/catalog', requireAdmin, async (req, res, next) => {
+    try {
+      if (!catalog) return res.status(503).json({ error: 'Catalog is not configured.' });
+      const created = await catalog.createMany(req.body || {});
+      for (const row of created) {
+        await inventory.ensureSku(row.sku.id, {
+          home: row.homeStock,
+          cafe: row.cafeStock,
+          shared: row.homeStock + row.cafeStock,
+        });
+      }
+      if (users) {
+        await users.audit({
+          userId: req.actor.id,
+          role: req.actor.role,
+          action: 'catalog.create',
+          target: created.map((row) => row.sku.id).join(','),
+          detail: created.length + ' sku(s)',
+        });
+      }
+      res.status(201).json({ items: catalogStockPayload(), created: created.map((row) => row.sku) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.patch('/catalog/:id', requireAdmin, async (req, res, next) => {
+    try {
+      if (!catalog) return res.status(503).json({ error: 'Catalog is not configured.' });
+      const sku = await catalog.update(req.params.id, req.body || {});
+      if (users) {
+        await users.audit({
+          userId: req.actor.id,
+          role: req.actor.role,
+          action: 'catalog.update',
+          target: sku.id,
+          detail: sku.visible ? 'visible' : 'internal',
+        });
+      }
+      res.json({ item: Object.assign({}, sku, catalogStockPayload().find((row) => row.id === sku.id)) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post('/catalog/:id/image', requireAdmin, express.raw({ type: () => true, limit: '6mb' }), async (req, res, next) => {
+    try {
+      if (!catalog) return res.status(503).json({ error: 'Catalog is not configured.' });
+      const saved = await catalog.saveImage(req.params.id, req.body, req.headers['content-type']);
+      if (users) {
+        await users.audit({
+          userId: req.actor.id,
+          role: req.actor.role,
+          action: 'catalog.image',
+          target: req.params.id,
+          detail: saved.filename,
+        });
+      }
+      res.json({ url: saved.url, item: saved.sku });
     } catch (error) {
       next(error);
     }

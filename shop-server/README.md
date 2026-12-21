@@ -37,6 +37,7 @@ Secrets come only from the environment. Copy `.env.example` to `.env` for local 
 | `PUBLIC_SITE_URL` | yes | Origin of the shop pages, no path and no trailing slash. Success and cancel URLs are built from this. Local: `http://127.0.0.1:3710`. After the shop is on the cafe domain: `https://domokuncafe.com`. |
 | `STRIPE_AUTOMATIC_TAX` | no | Default on. Set `false` if Stripe Tax is not ready yet. |
 | `INVENTORY_PATH` | on Railway | File for stock and reservations. Local default: `shop-server/data/inventory.json`. On Railway: `/data/inventory.json`. |
+| `CATALOG_PATH` | on Railway | Per-SKU catalog. Defaults to `catalog.json` beside the inventory file. First read seeds only `pink-classic` and `white-chef`. New items stay internal until published. |
 | `NOTIFY_PATH` | on Railway | Sold-out emails. Local default: `shop-server/data/notify.json`. On Railway: `/data/notify.json`. |
 | `USERS_PATH` | on Railway | Admin and staff accounts, session hashes, and the audit log. Local default: `users.json` beside the inventory file. On Railway: `/data/users.json`. Passwords and passcodes are scrypt hashes. |
 | `ADMIN_TOKEN` | yes, for admin | 24+ characters. Break-glass bearer token. It still opens the admin API, and it is the only way to create or reset the first admin account (`POST /api/admin/users/bootstrap`). Without it every `/api/admin` route answers 503. |
@@ -120,6 +121,8 @@ Wallets: enable Apple Pay, Google Pay, and Link in the Stripe Dashboard (test mo
 | --- | --- | --- |
 | `GET` | `/api/health` | Process is up. Reports whether a Stripe key is set. Does not reveal the key. |
 | `GET` | `/api/stock` | Counts left per variant, split into `home` (ship) and `cafe` (pickup). |
+| `GET` | `/api/catalog` | Published catalog items only (`visible: true` and not archived), with live stock. |
+| `GET` | `/api/catalog/images/:filename` | Uploaded catalog photos from `/data/catalog-images/`. |
 | `POST` | `/api/checkout` | Checks stock, reserves it, opens a Checkout Session. |
 | `POST` | `/api/checkout/abandon` | Expires an open session and puts the hold back. The cancel page calls this. |
 | `GET` | `/api/checkout/session?session_id=` | Receipt details for the success page. |

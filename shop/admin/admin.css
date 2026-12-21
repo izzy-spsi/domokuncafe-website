@@ -440,6 +440,29 @@ body.measuring-labels .slips {
   }
 }
 
+.catalog-admin-list { display: grid; gap: .8rem; margin: .8rem 0 1.2rem; }
+.catalog-card { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: .8rem; background: #fff; border-radius: 10px; padding: .8rem; box-shadow: 0 4px 14px rgba(74, 37, 13, .08); }
+.catalog-card img { width: 5.5rem; height: 5.5rem; object-fit: cover; border-radius: 8px; background: #f4e9dc; }
+.catalog-card h2 { margin: 0 0 .2rem; font-size: 1.05rem; }
+.catalog-meta { color: #6d5442; font-size: .85rem; margin: .15rem 0; }
+.catalog-pills { display: flex; flex-wrap: wrap; gap: .3rem; margin: .35rem 0; }
+.pill.internal { background: #ffe2a8; }
+.pill.live { background: #cdeccd; }
+.pill.archived { background: #eee; }
+.pill.limited { background: #ffd0d0; }
+.catalog-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .6rem .8rem; align-items: start; }
+.catalog-form h2, .catalog-form .hint, .catalog-form .catalog-span, .catalog-form .actions, .catalog-form .error { grid-column: 1 / -1; }
+.catalog-form label { display: flex; flex-direction: column; gap: .2rem; font-size: .82rem; color: #6d5442; }
+.catalog-form input, .catalog-form select, .catalog-form textarea { width: 100%; }
+.catalog-check { flex-direction: row !important; align-items: center; gap: .4rem !important; }
+.catalog-size-row { display: flex; flex-wrap: wrap; gap: .6rem; }
+.catalog-size-row label { flex-direction: row; align-items: center; }
+.catalog-preview { max-width: 12rem; max-height: 12rem; border-radius: 8px; margin-top: .4rem; }
+@media (max-width: 820px) {
+  .catalog-card { grid-template-columns: 4.2rem minmax(0, 1fr); }
+  .catalog-card img { width: 4.2rem; height: 4.2rem; }
+}
+
 @media (max-width: 820px) {
   .screen { padding: 0 .7rem 2.5rem; overflow-x: hidden; }
   .bar, .toolbar, .tabs, .queue-tabs, .actions { max-width: 100%; }

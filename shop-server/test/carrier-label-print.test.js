@@ -349,8 +349,8 @@ test('carrier label print CSS and script keep the 4x6 image armed through iOS pr
   const adminJs = fs.readFileSync(path.join(ROOT, 'shop/admin/admin.js'), 'utf8');
   const adminCss = fs.readFileSync(path.join(ROOT, 'shop/admin/admin.css'), 'utf8');
   const adminHtml = fs.readFileSync(path.join(ROOT, 'shop/admin/index.html'), 'utf8');
-  assert.match(adminHtml, /admin\.css\?v=ups-rates-view/);
-  assert.match(adminHtml, /admin\.js\?v=ups-rates-view/);
+  assert.match(adminHtml, /admin\.css\?v=catalog-admin/);
+  assert.match(adminHtml, /admin\.js\?v=catalog-admin/);
   assert.match(adminHtml, /Open raw PDF/);
   assert.match(adminHtml, /data-label-print-root/);
   assert.match(adminCss, /@page label4x6 \{ size: 4in 6in portrait; margin: 0; \}/);
