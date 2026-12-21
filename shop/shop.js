@@ -69,6 +69,12 @@
     if (typeof window.gtag === 'function') window.gtag('event', name, params);
   }
 
+  function pixel(name, params, extra) {
+    if (typeof window.fbq !== 'function') return;
+    if (extra) window.fbq('track', name, params, extra);
+    else window.fbq('track', name, params);
+  }
+
   function gaItem(id, qty) {
     var item = variant(id);
     return {
@@ -78,6 +84,62 @@
       price: catalog.priceCents / 100,
       quantity: qty,
     };
+  }
+
+  function unitPrice() {
+    return catalog.priceCents / 100;
+  }
+
+  function pixelContents(items) {
+    return items.map(function (item) {
+      return {
+        id: item.variantId,
+        quantity: item.qty,
+        item_price: unitPrice(),
+      };
+    });
+  }
+
+  function pixelCartParams(items, value) {
+    var contents = pixelContents(items);
+    var num = contents.reduce(function (sum, row) { return sum + row.quantity; }, 0);
+    return {
+      content_type: 'product',
+      content_ids: contents.map(function (row) { return row.id; }),
+      contents: contents,
+      currency: 'USD',
+      value: value,
+      num_items: num,
+    };
+  }
+
+  function trackViewContent() {
+    var page = document.body.getAttribute('data-shop-page');
+    var ids;
+    var name;
+    if (page === 'product') {
+      var id = document.body.getAttribute('data-variant') || selectedVariant();
+      ids = [id];
+      name = (variant(id) && variant(id).name) || catalog.product.name;
+    } else if (page === 'catalog') {
+      ids = Object.keys(catalog.variants);
+      name = catalog.product.name;
+    } else {
+      return;
+    }
+    var value = unitPrice();
+    track('view_item', {
+      currency: 'USD',
+      value: value,
+      items: ids.map(function (variantId) { return gaItem(variantId, 1); }),
+    });
+    pixel('ViewContent', {
+      content_type: 'product',
+      content_ids: ids,
+      content_name: name,
+      currency: 'USD',
+      value: value,
+    });
   }
 
   function loadCart() {
@@ -329,6 +391,7 @@
           value: (qty * catalog.priceCents) / 100,
           items: [gaItem(id, qty)],
         });
+        pixel('AddToCart', pixelCartParams([{ variantId: id, qty: qty }], (qty * catalog.priceCents) / 100));
         status.innerHTML = 'Added ' + esc(item.name) + ' × ' + qty + '. <a href="/shop/cart/">View cart</a>' + (limited ? ' ' + esc(SHIP_LIMIT) : '');
       });
     }
@@ -507,6 +570,7 @@
       value: (subtotal + shipping) / 100,
       items: cart.items.map(function (item) { return gaItem(item.variantId, item.qty); }),
     });
+    pixel('InitiateCheckout', pixelCartParams(cart.items, (subtotal + shipping) / 100));
     api('/api/checkout', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -557,6 +621,14 @@
             tax: (order.amountTax || 0) / 100,
             items: (order.items || []).map(function (item) { return gaItem(item.variantId, item.qty); }),
           });
+          pixel('Purchase', {
+            content_type: 'product',
+            content_ids: (order.items || []).map(function (item) { return item.variantId; }),
+            contents: pixelContents(order.items || []),
+            currency: (order.currency || 'usd').toUpperCase(),
+            value: (order.amountTotal || 0) / 100,
+            num_items: (order.items || []).reduce(function (sum, item) { return sum + (item.qty || 0); }, 0),
+          }, { eventID: order.id });
         }
       }
       var lines = (order.items || []).map(function (item) {
@@ -666,6 +738,7 @@
     bindViewer();
     paintCount();
     var page = document.body.getAttribute('data-shop-page');
+    trackViewContent();
     if (page === 'catalog') {
       fetchStock().then(paintCatalog).catch(function () {});
     } else if (page === 'product') {

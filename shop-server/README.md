@@ -40,6 +40,10 @@ Secrets come only from the environment. Copy `.env.example` to `.env` for local 
 | `NOTIFY_PATH` | on Railway | Sold-out emails. Local default: `shop-server/data/notify.json`. On Railway: `/data/notify.json`. |
 | `USERS_PATH` | on Railway | Admin and staff accounts, session hashes, and the audit log. Local default: `users.json` beside the inventory file. On Railway: `/data/users.json`. Passwords and passcodes are scrypt hashes. |
 | `ADMIN_TOKEN` | yes, for admin | 24+ characters. Break-glass bearer token. It still opens the admin API, and it is the only way to create or reset the first admin account (`POST /api/admin/users/bootstrap`). Without it every `/api/admin` route answers 503. |
+| `SHOP_READONLY_API_KEY` | yes, for agents | Bearer token for the read-only REST API (`/api/ro/*`) and MCP (`/mcp`). Unset or empty: those routes answer 503. See `README-readonly-mcp.md`. |
+| `RESEND_API_KEY` | for order email | Resend API key. Paid, shipped, and picked-up emails are skipped when it is unset. A missing key or a Resend error is logged and does not undo the order or the fulfillment status. |
+| `ORDER_EMAIL_FROM` | no | From address on those emails. Default `Domo Cafe <onboarding@resend.dev>` until a Domo Cafe domain is verified in Resend. |
+| `ORDER_ALERT_TO` | no | Shop inbox for the new-order, shipped, and picked-up alerts. Default `managers@domokuncafe.com`. |
 | `PORT` | no | Default `3710`. Railway sets this. |
 | `SERVE_STATIC` | local only | `true` serves the repo (the cafe site plus `/shop`) from this process. Leave unset on the API-only Railway service. |
 | `ALLOW_CHECKOUT_PREVIEW` | no | `true` enables `/shop/success/?session_id=cs_test_preview` as a sample paid order. Keep `false` in production. |
@@ -121,6 +125,8 @@ Wallets: enable Apple Pay, Google Pay, and Link in the Stripe Dashboard (test mo
 | `GET` | `/api/checkout/session?session_id=` | Receipt details for the success page. |
 | `POST` | `/api/notify` | Saves an email when that variant’s total is 0. |
 | `POST` | `/api/webhook` | Stripe events. Raw body, signed. |
+| `GET` | `/api/ro/*` | Read-only shop data for agents. Requires `Authorization: Bearer <SHOP_READONLY_API_KEY>`. |
+| `POST` | `/mcp` | Streamable HTTP MCP for the same read-only shop data. Same bearer token. |
 
 Notify-me addresses are only in the notify file. Nothing sends mail yet. Read the file on the volume when you are ready to write those people.
 
@@ -135,7 +141,7 @@ Notify-me addresses are only in the notify file. Nothing sends mail yet. Read th
 7. Set `window.DOMO_SHOP_API_BASE` in `shop/config.js` to the Railway origin before the shop is served from GitHub Pages.
 8. Replace `/shop/img/keychain-pink.jpg` and `/shop/img/keychain-white-chef.jpg` (see `shop/README.md`) and remove the placeholder labels.
 9. Read the draft returns page (`/shop/returns/`) and the privacy page before calling them final. The returns page is marked draft in the UI.
-10. USPS labels are not bought by this server. The checkout line is the customer-facing promise. Buy postage when you pack.
+10. Customer checkout still charges $4.95 shipping (or free on 2 to 5 sets). Carrier labels can be bought from staff admin through Shippo as native `PDF_4x6` files for the Rollo Wireless. See `README-shipping.md`. The checkout line stays the customer-facing promise and is stored separately from the actual label cost.
 11. Keep a single replica. Hand-editing `inventory.json` while an order is in flight can race the next write. The first run starts at 50 cafe and 50 home per variant the first time the file is missing. Deleting the file resets stock.
 12. Stay on test keys until a real card should be charged. Live mode needs `STRIPE_ALLOW_LIVE=true`, a live secret key, and a live webhook secret.
 13. Bootstrap the first admin, then add staff. See below.
@@ -145,7 +151,9 @@ Notify-me addresses are only in the notify file. Nothing sends mail yet. Read th
 Two roles sign in at `/shop/admin/`.
 
 - **Admin** uses a `domokuncafe.com` email and a password of at least 12 characters. An admin can do every existing admin action (orders, fulfillment, Stripe refresh, mailing labels, inventory, export) and can add or reset accounts.
-- **Staff** uses a username (first initial + last name, such as `jsmith`, case-insensitive) and a numeric passcode of 4 to 6 digits (the Toast PIN). Staff can view orders, refresh stored Stripe details, mark an order packed, shipped (with tracking), or picked up, and print mailing labels. Staff cannot cancel, refund, edit order details, move an order back to paid, change inventory, export, or manage users. Those routes answer 403.
+- **Staff** uses a username (first initial + last name, such as `jsmith`, case-insensitive) and a numeric passcode of 4 to 6 digits (the Toast PIN). Staff can work daily queues, verify SKUs, enter scale weight, print packing slips, buy or reprint 4×6 labels, record handoff notes, and move orders through the fulfillment states. Staff cannot cancel, refund an order, edit order details, void a carrier label, override verification, change inventory, export, or manage users. Those routes answer 403. The full matrix is in `README-shipping.md`.
+
+Marking an order shipped or picked up emails the buyer from `ORDER_EMAIL_FROM` and alerts `ORDER_ALERT_TO`. That includes the legacy shipped and picked-up statuses, plus handoff or in transit for a ship order and delivered for a cafe pickup. Mail is sent once when the order enters that shipped or picked-up step. Saving again, moving from handoff to in transit, stepping back, or Refresh from Stripe does not send that mail again. Stepping back and then shipping or picking up again is a new transition, so it sends again. If Resend is unset or returns an error, the new status still saves.
 
 Sessions last 8 hours for an admin and 12 hours for staff. The browser keeps a bearer token for the tab. The server also sets an HttpOnly, SameSite=Strict cookie (`Secure` on HTTPS). Five failed sign-in attempts on one account, or from one IP, lock that account or IP for 15 minutes.
 

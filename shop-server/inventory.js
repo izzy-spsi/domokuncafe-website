@@ -11,6 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { VARIANTS, CAFE_INITIAL, HOME_INITIAL } = require('./catalog');
+const { fulfillmentEmailKind } = require('./fulfillment');
 
 function seed() {
   const variants = {};
@@ -387,12 +388,117 @@ class Inventory {
     });
   }
 
+  /**
+   * Claim the right to email one shipped or picked-up episode. Handoff,
+   * in transit, and a later delivered mark on a ship order are the same
+   * shipped episode. A repeated save, or the next step inside that episode,
+   * does not send another copy. Stepping back and shipping or picking up
+   * again starts a new episode and can send again. The claim is written
+   * before the send.
+   */
+  claimFulfillmentEmail(reservationId, status) {
+    return this.lock(() => {
+      const data = this.read();
+      const reservation = data.reservations[reservationId];
+      if (!reservation || reservation.status !== 'fulfilled') return { missing: true };
+      if (status !== 'shipped' && status !== 'picked_up') return { skipped: true, status };
+      const kind = fulfillmentEmailKind(reservation);
+      if (kind !== status) return { skipped: true, status: (reservation.fulfillment && reservation.fulfillment.status) || 'paid' };
+      const history = (reservation.fulfillment && reservation.fulfillment.history) || [];
+      let index = history.length - 1;
+      while (index > 0 && fulfillmentEmailKind({ location: reservation.location, fulfillment: { status: history[index - 1] && history[index - 1].status } }) === kind) {
+        index -= 1;
+      }
+      const entry = history[index];
+      if (!entry || fulfillmentEmailKind({ location: reservation.location, fulfillment: { status: entry.status } }) !== kind || !Number.isFinite(entry.at)) {
+        return { skipped: true, status: kind };
+      }
+      // The episode start stays the same when staff save again or move from handoff to in transit.
+      const key = kind + ':' + index + ':' + entry.at;
+      const claims = reservation.fulfillmentEmails || {};
+      if (claims[key]) return { already: true, key, index, at: entry.at, by: entry.by || '' };
+      claims[key] = { status: kind, index, at: entry.at, by: entry.by || '', claimedAt: Date.now() };
+      reservation.fulfillmentEmails = claims;
+      this.write(data);
+      return { claimed: true, key, index, at: entry.at, by: entry.by || '' };
+    });
+  }
+
   /** Paid orders (fulfilled reservations), newest first. */
   listOrders() {
     const data = this.read();
     return Object.values(data.reservations)
       .filter((reservation) => reservation && reservation.status === 'fulfilled')
       .sort((a, b) => (b.fulfilledAt || 0) - (a.fulfilledAt || 0));
+  }
+
+  /**
+   * Persist the back-office shipping-label record on a paid order.
+   * Customer-paid shipping stays on reservation.order.amountShipping.
+   */
+  updateShipping(reservationId, mutator) {
+    return this.lock(() => {
+      const data = this.read();
+      const reservation = data.reservations[reservationId];
+      if (!reservation || reservation.status !== 'fulfilled') {
+        const error = new Error('Order not found.');
+        error.status = 404;
+        throw error;
+      }
+      reservation.shipping = reservation.shipping || { current: null, history: [] };
+      reservation.shipping.history = Array.isArray(reservation.shipping.history) ? reservation.shipping.history : [];
+      const next = mutator(reservation.shipping);
+      if (next) reservation.shipping = next;
+      this.write(data);
+      return reservation;
+    });
+  }
+
+  /**
+   * Atomically claim the right to buy a label. Duplicate clicks see purchasing
+   * or purchased and do not start a second provider transaction.
+   */
+  claimShippingPurchase(reservationId, { rateId, idempotencyKey, purchaseAttemptId, actor, now }) {
+    return this.lock(() => {
+      const data = this.read();
+      const reservation = data.reservations[reservationId];
+      if (!reservation || reservation.status !== 'fulfilled') {
+        const error = new Error('Order not found.');
+        error.status = 404;
+        throw error;
+      }
+      const shipping = reservation.shipping || { current: null, history: [] };
+      const current = shipping.current;
+      if (!current) {
+        const error = new Error('Get live rates and select a rate before buying a label.');
+        error.status = 409;
+        throw error;
+      }
+      if (current.status === 'purchased' && current.transaction_id) return { alreadyPurchased: true };
+      if (current.status === 'purchasing' || current.status === 'uncertain') return { busy: true };
+      if (current.status !== 'quoted' && current.status !== 'failed') {
+        const error = new Error('This order cannot buy a label in its current shipping status.');
+        error.status = 409;
+        throw error;
+      }
+      const at = now || Date.now();
+      current.status = 'purchasing';
+      current.rate_id = rateId;
+      current.idempotency_key = idempotencyKey;
+      current.purchase_attempt_id = purchaseAttemptId;
+      current.error = null;
+      current.error_code = null;
+      current.updated_at = at;
+      current.audit = (current.audit || []).concat([{
+        at,
+        status: 'purchasing',
+        detail: 'purchase claimed',
+        by: actor || undefined,
+      }]).slice(-40);
+      reservation.shipping = shipping;
+      this.write(data);
+      return { claimed: true };
+    });
   }
 
   /** Merge Stripe-derived order details (customer, address, amounts, fees). */
@@ -439,11 +545,42 @@ class Inventory {
       const fulfillment = reservation.fulfillment || { status: 'paid', history: [] };
       fulfillment.status = status;
       fulfillment.history = (fulfillment.history || []).concat([{ status, at, by: by || 'admin', note: note ? String(note).slice(0, 200) : undefined }]);
+      fulfillment.auditLog = (Array.isArray(fulfillment.auditLog) ? fulfillment.auditLog : []).concat([{
+        at,
+        by: by || 'admin',
+        action: 'legacy.status',
+        from: current,
+        to: status,
+        note: note ? String(note).slice(0, 200) : undefined,
+      }]);
       if (status === 'shipped') {
         fulfillment.tracking = { number: tracking.replace(/\s+/g, ''), carrier: String(carrier || 'USPS').slice(0, 20), at };
       }
       if (status === 'packed' && current === 'shipped') delete fulfillment.tracking;
       reservation.fulfillment = fulfillment;
+      this.write(data);
+      return reservation;
+    });
+  }
+
+  /**
+   * Mutate the stored fulfillment record (verification, canonical state,
+   * handoff, package, append-only audit log). GET routes never call this.
+   */
+  updateFulfillment(reservationId, mutator) {
+    return this.lock(() => {
+      const data = this.read();
+      const reservation = data.reservations[reservationId];
+      if (!reservation || reservation.status !== 'fulfilled') {
+        const error = new Error('Order not found.');
+        error.status = 404;
+        throw error;
+      }
+      reservation.fulfillment = reservation.fulfillment || { status: 'paid', history: [] };
+      reservation.fulfillment.history = Array.isArray(reservation.fulfillment.history) ? reservation.fulfillment.history : [];
+      reservation.fulfillment.auditLog = Array.isArray(reservation.fulfillment.auditLog) ? reservation.fulfillment.auditLog : [];
+      const next = mutator(reservation.fulfillment, reservation);
+      if (next) reservation.fulfillment = next;
       this.write(data);
       return reservation;
     });

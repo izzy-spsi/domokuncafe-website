@@ -15,10 +15,16 @@ const path = require('path');
 const express = require('express');
 const { Inventory } = require('./inventory');
 const { NotifyList } = require('./notify');
-const { buildOrderMessages, reservationWithSession, sendViaResend } = require('./order-email');
+const { buildOrderMessages, buildFulfillmentMessages, reservationWithSession, sendViaResend } = require('./order-email');
 const { snapshotFromSession, financialsFromPaymentIntent, exportRow } = require('./orders');
 const { createAdminRouter } = require('./admin');
+const { fulfillmentEmailKind } = require('./fulfillment');
 const { Users } = require('./users');
+const { createReadonlyAccess } = require('./readonly-api');
+const { loadShippingConfig, publicShippingConfig } = require('./shipping/config');
+const { createShippingProvider } = require('./shipping/provider');
+const { createShippingService } = require('./shipping/service');
+const { PackagePresets } = require('./package-presets');
 const {
   PRICE_CENTS,
   VARIANTS,
@@ -146,6 +152,9 @@ function createApp(options = {}) {
     ? options.stripe
     : (process.env.STRIPE_SECRET_KEY ? require('stripe')(process.env.STRIPE_SECRET_KEY) : null);
   const adminToken = options.adminToken != null ? options.adminToken : (process.env.ADMIN_TOKEN || '');
+  const readonlyApiKey = options.readonlyApiKey != null
+    ? options.readonlyApiKey
+    : (process.env.SHOP_READONLY_API_KEY || '');
   const orderEmailFrom = options.orderEmailFrom != null
     ? options.orderEmailFrom
     : (process.env.ORDER_EMAIL_FROM || 'Domo Cafe <onboarding@resend.dev>');
@@ -158,7 +167,32 @@ function createApp(options = {}) {
   const sendOrderMail = options.sendOrderMail || ((payload) => sendViaResend(Object.assign({
     apiKey: resendApiKey,
     from: orderEmailFrom,
+    fetchImpl: options.fetchImpl,
   }, payload)));
+  const shippingConfig = loadShippingConfig(Object.assign({}, options.shipping || {}, {
+    token: options.shipping && options.shipping.token != null
+      ? options.shipping.token
+      : (options.shippoToken != null ? options.shippoToken : undefined),
+  }));
+  let shipping = null;
+  try {
+    const shippingProvider = createShippingProvider(shippingConfig, {
+      provider: options.shippingProvider,
+      fetch: options.shippingFetch || (options.shipping && options.shipping.fetch),
+      baseUrl: options.shipping && options.shipping.baseUrl,
+    });
+    shipping = createShippingService({
+      inventory,
+      config: shippingConfig,
+      provider: shippingProvider,
+      options: {
+        now: options.shippingNow || (options.shipping && options.shipping.now),
+        fetchLabel: options.shippingFetch || (options.shipping && options.shipping.fetch),
+      },
+    });
+  } catch (error) {
+    shipping = null;
+  }
 
   const cartChains = new Map();
   const app = express();
@@ -181,8 +215,9 @@ function createApp(options = {}) {
     if (origin && originAllowed(origin, publicSiteUrl)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
-      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,DELETE,OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Mcp-Session-Id, MCP-Protocol-Version');
+      res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id');
     }
     if (req.method === 'OPTIONS') return res.sendStatus(204);
     next();
@@ -239,6 +274,7 @@ function createApp(options = {}) {
         automaticTax,
         publicSiteUrl,
         admin: adminToken.length >= 24,
+        shipping: publicShippingConfig(shippingConfig),
       }, pauseFields));
     }
     const inventoryStatus = inventoryState();
@@ -249,6 +285,7 @@ function createApp(options = {}) {
       automaticTax,
       publicSiteUrl,
       admin: adminToken.length >= 24,
+      shipping: publicShippingConfig(shippingConfig),
     };
     if (inventory.salesPaused) Object.assign(body, { sellable: false }, pauseFields);
     else if (inventory.sharedStock) Object.assign(body, pauseFields);
@@ -282,6 +319,21 @@ function createApp(options = {}) {
 
   app.use(express.json({ limit: '32kb' }));
 
+  const readonly = createReadonlyAccess({
+    apiKey: readonlyApiKey,
+    inventory,
+    publicSiteUrl,
+    rateLimit: options.readonlyRateLimit,
+  });
+  app.use('/api/ro', readonly.restRouter);
+  app.use('/mcp', readonly.mcpRouter);
+
+  const presets = options.presets || new PackagePresets(
+    options.presetsPath
+    || process.env.PACKAGE_PRESETS_PATH
+    || path.join(path.dirname(inventory.filePath || path.join(__dirname, 'data', 'inventory.json')), 'package-presets.json'),
+  );
+
   app.use('/api/admin', createAdminRouter({
     adminToken,
     inventory,
@@ -289,6 +341,9 @@ function createApp(options = {}) {
     refreshOrder,
     exportRow,
     users,
+    notifyFulfillment,
+    shipping,
+    presets,
   }));
 
   app.post('/api/notify', async (req, res, next) => {
@@ -628,6 +683,43 @@ function createApp(options = {}) {
     }
   }
 
+  // Status is already saved. This never throws: a missing key or a Resend
+  // error is logged, and the claim blocks a second copy of the same transition.
+  async function notifyFulfillment(reservationId) {
+    try {
+      const current = inventory.get(reservationId);
+      const status = fulfillmentEmailKind(current);
+      if (!status) return;
+      const canSend = Boolean(options.sendOrderMail) || Boolean(resendApiKey);
+      if (!canSend) {
+        console.error('Fulfillment email skipped: set RESEND_API_KEY on the shop server.', reservationId);
+        return;
+      }
+      let claim;
+      try {
+        claim = await inventory.claimFulfillmentEmail(reservationId, status);
+      } catch (error) {
+        console.error('Fulfillment email claim failed', reservationId, error.message);
+        return;
+      }
+      if (!claim || !claim.claimed) return;
+      const reservation = inventory.get(reservationId);
+      if (!reservation) return;
+      const messages = buildFulfillmentMessages(reservation, {
+        status,
+        alertTo: orderAlertTo,
+      });
+      await sendOrderMail({
+        sessionId: reservationId + '-' + status + '-' + claim.index + '-' + claim.at,
+        from: orderEmailFrom,
+        customer: messages.customer,
+        alert: messages.alert,
+      });
+    } catch (error) {
+      console.error('Fulfillment email failed', reservationId, error.message);
+    }
+  }
+
   async function reservationIdFromCharge(charge) {
     if (charge.metadata && charge.metadata.reservation_id) return charge.metadata.reservation_id;
     if (!charge.payment_intent || !stripe.paymentIntents) return null;
@@ -720,7 +812,7 @@ function snapshotShipToComplete(snapshot) {
     }
   }
 
-  return { app, inventory, notify, sweep, handleStripeEvent, publicSiteUrl };
+  return { app, inventory, notify, sweep, handleStripeEvent, publicSiteUrl, notifyFulfillment, shipping };
 }
 
 function publicSession(session) {
@@ -785,6 +877,9 @@ function main() {
   if (process.env.INVENTORY_CONFIRMED_AFTER) {
     const valid = !Number.isNaN(Date.parse(process.env.INVENTORY_CONFIRMED_AFTER));
     console.log('Recount cutoff INVENTORY_CONFIRMED_AFTER is ' + (valid ? 'set' : 'INVALID (nothing counts as confirmed)') + '.');
+  }
+  if (!String(process.env.SHOP_READONLY_API_KEY || '').trim()) {
+    console.log('Read-only shop API is off: set SHOP_READONLY_API_KEY to enable /api/ro and /mcp.');
   }
   const port = Number(process.env.PORT || 3710);
   const { app, sweep } = createApp();
