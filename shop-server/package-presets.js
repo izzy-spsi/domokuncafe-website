@@ -12,7 +12,7 @@ const DEFAULT_PRESETS = Object.freeze(PARCEL_PRESETS.concat([{
   label: 'Custom',
   minQty: 1,
   maxQty: 99,
-  weight: '4',
+  weight: '1.5',
   mass_unit: 'oz',
   length: '6',
   width: '4',
@@ -22,6 +22,18 @@ const DEFAULT_PRESETS = Object.freeze(PARCEL_PRESETS.concat([{
 
 function clone(list) {
   return JSON.parse(JSON.stringify(list));
+}
+
+/** Old catalog used 4 oz / 8 oz / 12 oz grouped mailers. Upgrade only that untouched default. */
+function isLegacyDefaultCatalog(presets) {
+  if (!Array.isArray(presets) || !presets.length) return false;
+  const byId = {};
+  presets.forEach((preset) => { if (preset && preset.id) byId[preset.id] = preset; });
+  return Boolean(
+    byId['mailer-1'] && String(byId['mailer-1'].weight) === '4'
+    && byId['mailer-2-3'] && String(byId['mailer-2-3'].weight) === '8'
+    && byId['mailer-4-5'] && String(byId['mailer-4-5'].weight) === '12'
+  );
 }
 
 function cleanPreset(raw, fallbackId) {
@@ -37,7 +49,7 @@ function cleanPreset(raw, fallbackId) {
     label: String(src.label || id).trim().slice(0, 80),
     minQty: Number.isInteger(src.minQty) ? src.minQty : 1,
     maxQty: Number.isInteger(src.maxQty) ? src.maxQty : 99,
-    weight: String(src.weight || '4'),
+    weight: String(src.weight || '1.5'),
     mass_unit: String(src.mass_unit || src.massUnit || 'oz'),
     length: String(src.length || '6'),
     width: String(src.width || '4'),
@@ -55,7 +67,9 @@ class PackagePresets {
     try {
       const data = JSON.parse(fs.readFileSync(this.filePath, 'utf8'));
       if (!data || !Array.isArray(data.presets) || !data.presets.length) return clone(DEFAULT_PRESETS);
-      return data.presets.map((preset, index) => cleanPreset(preset, 'preset-' + index));
+      const cleaned = data.presets.map((preset, index) => cleanPreset(preset, 'preset-' + index));
+      if (isLegacyDefaultCatalog(cleaned)) return clone(DEFAULT_PRESETS);
+      return cleaned;
     } catch (error) {
       if (error.code === 'ENOENT') return clone(DEFAULT_PRESETS);
       throw error;
@@ -84,8 +98,11 @@ class PackagePresets {
   forQty(qty) {
     const n = Number(qty) || 1;
     const presets = this.read();
-    return presets.find((preset) => preset.id !== 'custom' && n >= preset.minQty && n <= preset.maxQty) || presets[0];
+    const match = presets.find((preset) => preset.id !== 'custom' && n >= preset.minQty && n <= preset.maxQty)
+      || presets.find((preset) => preset.id !== 'custom')
+      || presets[0];
+    return match;
   }
 }
 
-module.exports = { PackagePresets, DEFAULT_PRESETS, cleanPreset };
+module.exports = { PackagePresets, DEFAULT_PRESETS, cleanPreset, isLegacyDefaultCatalog };

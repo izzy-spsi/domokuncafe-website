@@ -20,44 +20,44 @@ const DEFAULT_ORIGIN = Object.freeze({
   email: '',
 });
 
+/**
+ * Each keycap set weighs 1.5 oz. Default parcel weight is 1.5 × set count.
+ * Mailer dimensions stay grouped by size; there is no extra packaging tare.
+ */
+const SET_WEIGHT_OZ = 1.5;
+
+function formatOz(n) {
+  return String(Math.round(Number(n) * 1000) / 1000);
+}
+
+function weightForSetCount(qty) {
+  const n = Number(qty);
+  const sets = Number.isFinite(n) && n > 0 ? n : 1;
+  return formatOz(sets * SET_WEIGHT_OZ);
+}
+
+function mailerPreset(id, label, qty, length, width, height) {
+  return {
+    id,
+    label,
+    minQty: qty,
+    maxQty: qty,
+    weight: weightForSetCount(qty),
+    mass_unit: 'oz',
+    length,
+    width,
+    height,
+    distance_unit: 'in',
+  };
+}
+
 /** Sensible mailer presets for current Domo Shop keycap sets. Staff can edit. */
 const PARCEL_PRESETS = Object.freeze([
-  {
-    id: 'mailer-1',
-    label: '1 set — small mailer',
-    minQty: 1,
-    maxQty: 1,
-    weight: '4',
-    mass_unit: 'oz',
-    length: '6',
-    width: '4',
-    height: '1',
-    distance_unit: 'in',
-  },
-  {
-    id: 'mailer-2-3',
-    label: '2–3 sets — medium mailer',
-    minQty: 2,
-    maxQty: 3,
-    weight: '8',
-    mass_unit: 'oz',
-    length: '8',
-    width: '6',
-    height: '1',
-    distance_unit: 'in',
-  },
-  {
-    id: 'mailer-4-5',
-    label: '4–5 sets — large mailer',
-    minQty: 4,
-    maxQty: 5,
-    weight: '12',
-    mass_unit: 'oz',
-    length: '9',
-    width: '6',
-    height: '2',
-    distance_unit: 'in',
-  },
+  mailerPreset('mailer-1', '1 set — small mailer', 1, '6', '4', '1'),
+  mailerPreset('mailer-2', '2 sets — medium mailer', 2, '8', '6', '1'),
+  mailerPreset('mailer-3', '3 sets — medium mailer', 3, '8', '6', '1'),
+  mailerPreset('mailer-4', '4 sets — large mailer', 4, '9', '6', '2'),
+  mailerPreset('mailer-5', '5 sets — large mailer', 5, '9', '6', '2'),
 ]);
 
 function envString(env, key, fallback) {
@@ -119,7 +119,9 @@ function loadShippingConfig(options = {}) {
 
 function presetForQty(qty) {
   const n = Number(qty) || 1;
-  return PARCEL_PRESETS.find((preset) => n >= preset.minQty && n <= preset.maxQty) || PARCEL_PRESETS[0];
+  const preset = PARCEL_PRESETS.find((item) => n >= item.minQty && n <= item.maxQty)
+    || (n > 5 ? PARCEL_PRESETS[PARCEL_PRESETS.length - 1] : PARCEL_PRESETS[0]);
+  return Object.assign({}, preset, { weight: weightForSetCount(n) });
 }
 
 function publicShippingConfig(config) {
@@ -145,10 +147,12 @@ function publicShippingConfig(config) {
 module.exports = {
   LABEL_FILE_TYPES,
   DEFAULT_ORIGIN,
+  SET_WEIGHT_OZ,
   PARCEL_PRESETS,
   loadShippingConfig,
   originFromEnv,
   tokenMode,
+  weightForSetCount,
   presetForQty,
   publicShippingConfig,
 };

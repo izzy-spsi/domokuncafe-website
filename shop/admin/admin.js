@@ -929,6 +929,26 @@
     $('[data-ship-distance]').value = parcel.distance_unit || 'in';
   }
 
+  function selectPresetOption(select, presetId) {
+    if (!select || !presetId) return;
+    var match = Array.prototype.some.call(select.options, function (option) { return option.value === presetId; });
+    if (match) select.value = presetId;
+  }
+
+  function presetIdForQty(presets, qty) {
+    var n = Number(qty) || 1;
+    var match = (presets || []).find(function (preset) {
+      return preset.id !== 'custom' && n >= Number(preset.minQty) && n <= Number(preset.maxQty);
+    });
+    return match ? match.id : '';
+  }
+
+  function orderSetCount(order) {
+    return ((order && order.lines) || []).reduce(function (sum, line) {
+      return sum + (Number(line.qty) || 0);
+    }, 0) || 1;
+  }
+
   function ratesByPrice(rates) {
     return (rates || []).map(function (rate, index) {
       return { rate: rate, index: index };
@@ -1023,6 +1043,9 @@
     api('/api/admin/orders/' + encodeURIComponent(order.id) + '/shipping').then(function (view) {
       fillParcel(view.defaultParcel || (view.shipment && view.shipment.parcel));
       renderShipping(view);
+      var presetId = (view.defaultParcel && view.defaultParcel.id)
+        || presetIdForQty(view.config && view.config.presets, orderSetCount(order));
+      selectPresetOption($('[data-ship-preset]'), presetId);
     }).catch(function (error) { shippingError(error.message); workError(error.message); });
   }
 
@@ -1327,6 +1350,8 @@
       (json.presets || []).forEach(function (preset) {
         select.appendChild(el('option', { value: preset.id, text: preset.label }));
       });
+      var savedPreset = order.fulfillment && order.fulfillment.package && order.fulfillment.package.presetId;
+      selectPresetOption(select, savedPreset || presetIdForQty(json.presets, orderSetCount(order)));
     }).catch(function () {});
   }
 
