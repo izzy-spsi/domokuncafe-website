@@ -65,6 +65,48 @@
     return catalog.variants[id] || null;
   }
 
+  function unitPriceCents(id) {
+    var item = variant(id);
+    if (item && Number.isInteger(item.priceCents)) return item.priceCents;
+    return catalog.priceCents || 1200;
+  }
+
+  function applyLiveCatalog(payload) {
+    if (!payload || !Array.isArray(payload.items)) return;
+    var next = {};
+    payload.items.forEach(function (item) {
+      var existing = catalog.variants[item.id] || {};
+      next[item.id] = {
+        id: item.id,
+        name: item.name,
+        productId: item.productId,
+        productName: item.productName,
+        href: existing.href || '/shop/',
+        image: item.image || existing.image,
+        full: existing.full || item.image,
+        summary: item.summary || existing.summary || '',
+        detail: item.description || existing.detail || '',
+        priceCents: item.priceCents,
+        limitedRun: Boolean(item.limitedRun),
+        badgeText: item.badgeText || '',
+        stock: item.stock || null,
+        guest: item.guest || null,
+      };
+    });
+    catalog.variants = next;
+    catalog.products = payload.products || [];
+    catalog.live = true;
+  }
+
+  function fetchCatalog() {
+    return api('/api/catalog').then(function (payload) {
+      applyLiveCatalog(payload);
+      return payload;
+    }).catch(function () {
+      return null;
+    });
+  }
+
   function track(name, params) {
     if (typeof window.gtag === 'function') window.gtag('event', name, params);
   }
@@ -81,13 +123,13 @@
       item_id: id,
       item_name: catalog.product.name,
       item_variant: item ? item.name : id,
-      price: catalog.priceCents / 100,
+      price: unitPriceCents(id) / 100,
       quantity: qty,
     };
   }
 
-  function unitPrice() {
-    return catalog.priceCents / 100;
+  function unitPrice(id) {
+    return unitPriceCents(id) / 100;
   }
 
   function pixelContents(items) {
@@ -95,7 +137,7 @@
       return {
         id: item.variantId,
         quantity: item.qty,
-        item_price: unitPrice(),
+        item_price: unitPrice(item.variantId),
       };
     });
   }
@@ -149,6 +191,7 @@
       var clean = [];
       items.forEach(function (item) {
         if (!variant(item.variantId)) return;
+        if (catalog.live && !catalog.variants[item.variantId]) return;
         var qty = Number(item.qty);
         if (!Number.isInteger(qty) || qty < 1) return;
         clean.push({ variantId: item.variantId, qty: Math.min(qty, 50) });
@@ -186,6 +229,8 @@
   function shippingCents(cart) {
     var qty = totalQty(cart);
     if (!qty || cart.fulfillment === 'pickup' || qty >= catalog.shipFreeMinQty) return 0;
+    var subtotal = cart.items.reduce(function (sum, item) { return sum + item.qty * unitPriceCents(item.variantId); }, 0);
+    if (subtotal >= 2400) return 0;
     return catalog.shipFlatCents;
   }
 
@@ -261,8 +306,122 @@
 
   function paintCatalog() {
     document.querySelectorAll('.product-card[data-variant]').forEach(function (card) {
-      applyStock(card, stockFor(card.getAttribute('data-variant')));
+      var id = card.getAttribute('data-variant');
+      if (catalog.live && !catalog.variants[id]) {
+        card.hidden = true;
+        return;
+      }
+      card.hidden = false;
+      applyStock(card, stockFor(id));
     });
+    renderLiveProducts();
+  }
+
+  function productHref(item) {
+    if (item.id === 'pink-classic') return '/shop/pink-classic/';
+    if (item.id === 'white-chef') return '/shop/white-chef/';
+    return '/shop/';
+  }
+
+  function photoHtml(src, alt) {
+    if (src) return '<img src="' + esc(src) + '" alt="' + esc(alt || '') + '">';
+    return '<div class="photo-placeholder" role="img" aria-label="' + esc(alt || 'Product photo coming soon') + '"></div>';
+  }
+
+  function lineTitle(entry) {
+    if (!entry) return '';
+    if (entry.productId === 'keycap-keychains' || !entry.productName) return entry.name;
+    if (!entry.name || entry.name === 'Standard') return entry.productName;
+    return entry.productName + ' — ' + entry.name;
+  }
+
+  function renderLiveProducts() {
+    var grid = document.querySelector('[data-catalog-grid]');
+    if (!grid || !catalog.live) return;
+    grid.querySelectorAll('[data-live-product]').forEach(function (node) { node.remove(); });
+    (catalog.products || []).forEach(function (group) {
+      if (group.productId === 'keycap-keychains') {
+        (group.variants || []).forEach(function (sku) {
+          var card = grid.querySelector('.product-card[data-variant="' + sku.id + '"]');
+          if (!card) return;
+          var price = card.querySelector('.price');
+          if (price) price.textContent = money(sku.priceCents);
+        });
+        return;
+      }
+      var variants = group.variants || [];
+      if (!variants.length) return;
+      var selected = variants[0];
+      var article = document.createElement('article');
+      article.className = 'product-card';
+      article.setAttribute('data-live-product', group.productId);
+      article.setAttribute('data-variant', selected.id);
+      article.innerHTML =
+        '<div class="product-card__photos"><figure>' +
+        photoHtml(selected.image, group.productName) +
+        '<p class="sold-out-overlay" data-sold-overlay hidden>Sold Out</p>' +
+        '</figure></div>' +
+        '<div class="product-card__body">' +
+        '<p class="badge-row">' +
+        (selected.limitedRun ? '<span class="badge badge--run">' + esc(selected.badgeText || 'Limited Run') + '</span>' : '') +
+        '<span class="badge badge--low" data-badge-low hidden>Almost Sold Out</span>' +
+        '</p>' +
+        '<h2>' + esc(group.productName) + '</h2>' +
+        '<p class="price">' + money(selected.priceCents) + '</p>' +
+        '<p data-live-summary>' + esc(selected.summary || selected.description || '') + '</p>' +
+        (variants.length > 1
+          ? '<div class="variant-picks">' + variants.map(function (sku, index) {
+            return '<button type="button" data-pick="' + esc(sku.id) + '"' + (index === 0 ? ' class="on"' : '') + '>' + esc(sku.name) + '</button>';
+          }).join('') + '</div>'
+          : '') +
+        '<p class="add-row"><button class="button" type="button" data-live-add="' + esc(selected.id) + '">Add to Cart</button></p>' +
+        '</div>';
+      grid.appendChild(article);
+      applyStock(article, stockFor(selected.id));
+      article.querySelectorAll('[data-pick]').forEach(function (button) {
+        button.addEventListener('click', function () {
+          var id = button.getAttribute('data-pick');
+          var sku = variants.find(function (row) { return row.id === id; }) || selected;
+          selected = sku;
+          article.setAttribute('data-variant', sku.id);
+          article.querySelectorAll('[data-pick]').forEach(function (other) { other.classList.toggle('on', other === button); });
+          var photo = article.querySelector('.product-card__photos figure');
+          if (photo) {
+            var overlay = photo.querySelector('[data-sold-overlay]');
+            photo.innerHTML = photoHtml(sku.image, group.productName) + (overlay ? overlay.outerHTML : '<p class="sold-out-overlay" data-sold-overlay hidden>Sold Out</p>');
+          }
+          var price = article.querySelector('.price');
+          if (price) price.textContent = money(sku.priceCents);
+          var summary = article.querySelector('[data-live-summary]');
+          if (summary) summary.textContent = sku.summary || sku.description || '';
+          var add = article.querySelector('[data-live-add]');
+          if (add) add.setAttribute('data-live-add', sku.id);
+          applyStock(article, stockFor(sku.id));
+        });
+      });
+      var add = article.querySelector('[data-live-add]');
+      if (add) {
+        add.addEventListener('click', function () {
+          var id = add.getAttribute('data-live-add');
+          addLiveItem(id);
+        });
+      }
+    });
+  }
+
+  function addLiveItem(id) {
+    var item = variant(id);
+    var row = stockFor(id);
+    if (!item) return;
+    if (!row) return;
+    var cart = loadCart();
+    var room = addRoom(id);
+    if (room < 1) return;
+    var line = cart.items.find(function (entry) { return entry.variantId === id; });
+    if (line) line.qty = Math.min(50, line.qty + 1);
+    else cart.items.push({ variantId: id, qty: 1 });
+    if (cart.fulfillment !== 'pickup') capShipItems(cart.items);
+    saveCart(cart);
   }
 
   function selectedVariant() {
@@ -388,10 +547,10 @@
         saveCart(cart);
         track('add_to_cart', {
           currency: 'USD',
-          value: (qty * catalog.priceCents) / 100,
+          value: (qty * unitPriceCents(id)) / 100,
           items: [gaItem(id, qty)],
         });
-        pixel('AddToCart', pixelCartParams([{ variantId: id, qty: qty }], (qty * catalog.priceCents) / 100));
+        pixel('AddToCart', pixelCartParams([{ variantId: id, qty: qty }], (qty * unitPriceCents(id)) / 100));
         status.innerHTML = 'Added ' + esc(item.name) + ' × ' + qty + '. <a href="/shop/cart/">View cart</a>' + (limited ? ' ' + esc(SHIP_LIMIT) : '');
       });
     }
@@ -466,7 +625,7 @@
       return;
     }
 
-    var subtotal = totalQty(cart) * catalog.priceCents;
+    var subtotal = cart.items.reduce(function (sum, item) { return sum + item.qty * unitPriceCents(item.variantId); }, 0);
     var shipping = shippingCents(cart);
     var lines = cart.items.map(function (item) {
       var entry = variant(item.variantId);
@@ -478,13 +637,13 @@
       }
       lineMax = Math.min(50, Math.max(lineMax, 1));
       return '<article class="cart-line">' +
-        '<img src="' + esc(entry.image) + '" alt="">' +
-        '<div><h2>' + esc(entry.name) + '</h2><p>' + esc(entry.summary) + '</p>' +
-        '<div class="line-actions"><div class="stepper"><button type="button" data-dec="' + esc(item.variantId) + '" aria-label="Decrease ' + esc(entry.name) + ' quantity">−</button>' +
-        '<input type="number" min="1" max="' + lineMax + '" value="' + item.qty + '" data-qty="' + esc(item.variantId) + '" aria-label="' + esc(entry.name) + ' quantity">' +
-        '<button type="button" data-inc="' + esc(item.variantId) + '" aria-label="Increase ' + esc(entry.name) + ' quantity">+</button></div>' +
+        photoHtml(entry.image, lineTitle(entry)) +
+        '<div><h2>' + esc(lineTitle(entry)) + '</h2><p>' + esc(entry.summary) + '</p>' +
+        '<div class="line-actions"><div class="stepper"><button type="button" data-dec="' + esc(item.variantId) + '" aria-label="Decrease ' + esc(lineTitle(entry)) + ' quantity">−</button>' +
+        '<input type="number" min="1" max="' + lineMax + '" value="' + item.qty + '" data-qty="' + esc(item.variantId) + '" aria-label="' + esc(lineTitle(entry)) + ' quantity">' +
+        '<button type="button" data-inc="' + esc(item.variantId) + '" aria-label="Increase ' + esc(lineTitle(entry)) + ' quantity">+</button></div>' +
         '<button class="text-button" type="button" data-remove="' + esc(item.variantId) + '">Remove</button></div></div>' +
-        '<p class="line-total">' + money(item.qty * catalog.priceCents) + '</p></article>';
+        '<p class="line-total">' + money(item.qty * unitPriceCents(item.variantId)) + '</p></article>';
     }).join('');
 
     var shipLabel = cart.fulfillment === 'pickup'
@@ -492,12 +651,12 @@
       : (shipping === 0 ? 'Free' : money(shipping));
     var fulfill = '<fieldset class="fulfill"><legend>How should we hand these off?</legend>' +
       '<label><input type="radio" name="fulfillment" value="ship"' + (cart.fulfillment === 'ship' ? ' checked' : '') + '>' +
-      '<strong>Ship it</strong><small>USPS Ground Advantage, US only. $4.95 for one set, free on 2 to 5 sets, counted together. Up to 5 sets per shipped order. Ships within 2 business days.</small></label>' +
+      '<strong>Ship it</strong><small>USPS Ground Advantage, US only. $4.95 for one item under $24, free on 2 to 5 items or orders of $24.00 or more. Up to 5 items per shipped order. Ships within 2 business days.</small></label>' +
       '<label><input type="radio" name="fulfillment" value="pickup"' + (cart.fulfillment === 'pickup' ? ' checked' : '') + '>' +
       '<strong>Cafe pickup — free</strong><small>8340 La Palma Ave, Unit R, Buena Park, CA 90620.</small></label></fieldset>';
-    var shipNote = cart.fulfillment === 'ship' ? '<p class="fine">Up to 5 sets per shipped order.</p>' : '';
+    var shipNote = cart.fulfillment === 'ship' ? '<p class="fine">Up to 5 items per shipped order.</p>' : '';
     root.innerHTML =
-      '<div class="cart-layout"><div class="cart-lines"><h2>Sets</h2>' + lines +
+      '<div class="cart-layout"><div class="cart-lines"><h2>Items</h2>' + lines +
       (notes.length ? '<p class="cart-error">' + esc(notes.join(' ')) + '</p>' : '') +
       '</div><aside class="summary"><h2>Summary</h2>' + fulfill + shipNote + '<ul class="totals">' +
       '<li><span>Subtotal</span><span>' + money(subtotal) + '</span></li>' +
@@ -563,7 +722,7 @@
     if (!cart.items.length) return;
     button.disabled = true;
     status.textContent = 'Starting checkout…';
-    var subtotal = totalQty(cart) * catalog.priceCents;
+    var subtotal = cart.items.reduce(function (sum, item) { return sum + item.qty * unitPriceCents(item.variantId); }, 0);
     var shipping = shippingCents(cart);
     track('begin_checkout', {
       currency: 'USD',
@@ -632,7 +791,7 @@
         }
       }
       var lines = (order.items || []).map(function (item) {
-        return '<li><span>' + esc(item.name) + ' × ' + esc(item.qty) + '</span><span>' + money(item.qty * catalog.priceCents) + '</span></li>';
+        return '<li><span>' + esc(item.name) + ' × ' + esc(item.qty) + '</span><span>' + money(item.qty * unitPriceCents(item.variantId)) + '</span></li>';
       }).join('');
       var handoff = order.fulfillment === 'pickup'
         ? 'Cafe pickup at 8340 La Palma Ave, Unit R, Buena Park, CA 90620. We will have it ready at the counter.'
@@ -740,17 +899,23 @@
     var page = document.body.getAttribute('data-shop-page');
     trackViewContent();
     if (page === 'catalog') {
-      fetchStock().then(paintCatalog).catch(function () {});
+      fetchCatalog().then(function () {
+        return fetchStock();
+      }).then(paintCatalog).catch(function () {});
     } else if (page === 'product') {
       bindProduct();
-      fetchStock().then(paintProduct).catch(function () {
+      fetchCatalog().then(function () {
+        return fetchStock();
+      }).then(paintProduct).catch(function () {
         var status = document.getElementById('add-status');
         if (status) status.textContent = 'Stock did not load. Refresh to try again. Checkout stays closed until we can see what is left.';
         var add = document.getElementById('add-to-cart');
         if (add) add.disabled = true;
       });
     } else if (page === 'cart') {
-      fetchStock().then(renderCart).catch(function () {
+      fetchCatalog().then(function () {
+        return fetchStock();
+      }).then(renderCart).catch(function () {
         stockState = null;
         renderCart();
       });

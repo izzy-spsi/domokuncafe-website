@@ -25,6 +25,7 @@ const { loadShippingConfig, publicShippingConfig } = require('./shipping/config'
 const { createShippingProvider } = require('./shipping/provider');
 const { createShippingService } = require('./shipping/service');
 const { PackagePresets } = require('./package-presets');
+const { Catalog } = require('./catalog-store');
 const {
   PRICE_CENTS,
   VARIANTS,
@@ -33,6 +34,7 @@ const {
   shippingQuote,
   normalizeItems,
   sameItems,
+  guestStockState,
 } = require('./catalog');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -102,7 +104,9 @@ function originAllowed(origin, publicSiteUrl) {
   return extra.includes(origin);
 }
 
-function variantName(id) {
+function variantName(id, catalog) {
+  const sku = catalog && catalog.get(id);
+  if (sku && sku.name) return sku.name;
   return (VARIANTS[id] && VARIANTS[id].name) || 'Keychain';
 }
 
@@ -147,6 +151,14 @@ function createApp(options = {}) {
     ? Boolean(options.sharedStock)
     : process.env.SHOP_SHARED_STOCK === 'true';
   if (sharedStock) inventory.sharedStock = true;
+  const dataDir = path.dirname(inventory.filePath || path.join(__dirname, 'data', 'inventory.json'));
+  const catalog = options.catalog || new Catalog(
+    options.catalogPath
+    || process.env.CATALOG_PATH
+    || path.join(dataDir, 'catalog.json'),
+    { imagesDir: options.catalogImagesDir || process.env.CATALOG_IMAGES_DIR || path.join(dataDir, 'catalog-images') },
+  );
+  inventory.setKnownIds((opts) => catalog.ids(opts));
   const notify = options.notify || new NotifyList(process.env.NOTIFY_PATH || path.join(__dirname, 'data', 'notify.json'));
   const stripe = options.stripe !== undefined
     ? options.stripe
@@ -185,6 +197,7 @@ function createApp(options = {}) {
       inventory,
       config: shippingConfig,
       provider: shippingProvider,
+      catalog,
       options: {
         now: options.shippingNow || (options.shipping && options.shipping.now),
         fetchLabel: options.shippingFetch || (options.shipping && options.shipping.fetch),
@@ -215,7 +228,7 @@ function createApp(options = {}) {
     if (origin && originAllowed(origin, publicSiteUrl)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
-      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,DELETE,OPTIONS');
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Mcp-Session-Id, MCP-Protocol-Version');
       res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id');
     }
@@ -298,6 +311,49 @@ function createApp(options = {}) {
     res.json(inventory.publicStock());
   });
 
+  app.get('/api/catalog', (req, res) => {
+    if (!sellableOr503(res)) return;
+    res.set('Cache-Control', 'no-store');
+    const stock = inventory.publicStock();
+    const products = catalog.groupedPublic().map((group) => ({
+      productId: group.productId,
+      productName: group.productName,
+      sortOrder: group.sortOrder,
+      variants: group.variants.map((sku) => {
+        const row = (stock.variants && stock.variants[sku.id]) || { cafe: 0, home: 0, total: 0 };
+        return {
+          id: sku.id,
+          productId: sku.productId,
+          productName: sku.productName,
+          name: sku.name,
+          priceCents: sku.priceCents,
+          limitedRun: Boolean(sku.limitedRun),
+          badgeText: sku.limitedRun ? (sku.badgeText || 'Limited Run') : (sku.badgeText || ''),
+          summary: sku.summary,
+          description: sku.description,
+          image: sku.image,
+          sortOrder: sku.sortOrder,
+          stock: row,
+          guest: guestStockState(row.total),
+        };
+      }),
+    }));
+    res.json({
+      currency: 'usd',
+      products,
+      items: products.flatMap((group) => group.variants),
+    });
+  });
+
+  app.get('/api/catalog/images/:filename', (req, res) => {
+    const file = catalog.imageFile(req.params.filename);
+    if (!file) return res.status(404).json({ error: 'Image not found.' });
+    res.set('Content-Type', file.contentType);
+    res.set('Cache-Control', 'public, max-age=86400');
+    res.set('X-Content-Type-Options', 'nosniff');
+    fs.createReadStream(file.path).pipe(res);
+  });
+
   app.post('/api/webhook', express.raw({ type: 'application/json' }), async (req, res) => {
     if (!stripe || !webhookSecret) {
       return res.status(503).send('Webhook is not configured.');
@@ -317,12 +373,16 @@ function createApp(options = {}) {
     }
   });
 
-  app.use(express.json({ limit: '32kb' }));
+  app.use((req, res, next) => {
+    if (req.method === 'POST' && /^\/api\/admin\/catalog\/[a-z0-9-]+\/image\/?$/.test(req.path)) return next();
+    return express.json({ limit: '32kb' })(req, res, next);
+  });
 
   const readonly = createReadonlyAccess({
     apiKey: readonlyApiKey,
     inventory,
     publicSiteUrl,
+    catalog,
     rateLimit: options.readonlyRateLimit,
   });
   app.use('/api/ro', readonly.restRouter);
@@ -339,11 +399,12 @@ function createApp(options = {}) {
     inventory,
     stripe,
     refreshOrder,
-    exportRow,
+    exportRow: (reservation, env) => exportRow(reservation, env, catalog),
     users,
     notifyFulfillment,
     shipping,
     presets,
+    catalog,
   }));
 
   app.post('/api/notify', async (req, res, next) => {
@@ -352,7 +413,7 @@ function createApp(options = {}) {
       const email = String((req.body && req.body.email) || '').trim();
       const variantId = req.body && req.body.variantId;
       if (!EMAIL_RE.test(email) || email.length > 200) throw httpError(400, 'Enter a valid email.');
-      if (!VARIANTS[variantId]) throw httpError(400, 'Unknown item.');
+      if (!catalog.isSellable(variantId)) throw httpError(400, 'Unknown item.');
       const stock = inventory.publicStock().variants[variantId];
       if (!stock || stock.total > 0) throw httpError(400, 'These are still available.');
       await notify.add(email, variantId);
@@ -372,7 +433,7 @@ function createApp(options = {}) {
       if (!sessionId.startsWith('cs_')) throw httpError(400, 'Missing order.');
       const session = await stripe.checkout.sessions.retrieve(sessionId);
       res.set('Cache-Control', 'no-store');
-      res.json(publicSession(session));
+      res.json(publicSession(session, catalog));
     } catch (error) {
       next(error);
     }
@@ -399,8 +460,10 @@ function createApp(options = {}) {
       if (!fulfillment) throw httpError(400, 'Choose shipping or cafe pickup.');
       const cartToken = body.cartToken;
       if (!CART_TOKEN_RE.test(cartToken || '')) throw httpError(400, 'Missing cart token.');
-      const items = normalizeItems(body.items);
-      const quote = shippingQuote(fulfillment, items.reduce((sum, item) => sum + item.qty, 0));
+      const items = normalizeItems(body.items, catalog.map());
+      const totalQty = items.reduce((sum, item) => sum + item.qty, 0);
+      const subtotalCents = items.reduce((sum, item) => sum + catalog.priceCentsFor(item.variantId) * item.qty, 0);
+      const quote = shippingQuote(fulfillment, totalQty, { subtotalCents });
       const result = await withCartToken(cartToken, () => startCheckout({
         cartToken,
         items,
@@ -504,7 +567,7 @@ function createApp(options = {}) {
         },
       }],
       line_items: items.map((item) => {
-        const variant = VARIANTS[item.variantId];
+        const variant = catalog.get(item.variantId) || VARIANTS[item.variantId];
         const productData = {
           name: variant.productName + ' — ' + variant.name,
           description: variant.description,
@@ -516,7 +579,7 @@ function createApp(options = {}) {
           quantity: item.qty,
           price_data: {
             currency: 'usd',
-            unit_amount: PRICE_CENTS,
+            unit_amount: catalog.priceCentsFor(item.variantId),
             tax_behavior: 'exclusive',
             product_data: productData,
           },
@@ -529,7 +592,9 @@ function createApp(options = {}) {
         items: JSON.stringify(items),
       },
       payment_intent_data: {
-        description: 'Domo Cafe Keycap Keychains',
+        description: items.every((item) => ((catalog.get(item.variantId) || {}).productId || 'keycap-keychains') === 'keycap-keychains')
+          ? 'Domo Cafe Keycap Keychains'
+          : 'Domo Cafe merch',
         metadata: {
           reservation_id: reservation.id,
           fulfillment,
@@ -643,7 +708,7 @@ function createApp(options = {}) {
     const location = metadata.location;
     let items;
     try {
-      items = normalizeItems(JSON.parse(metadata.items || '[]'));
+      items = normalizeItems(JSON.parse(metadata.items || '[]'), catalog.map(), { allowUnavailable: true });
     } catch (error) {
       return { missing: true };
     }
@@ -672,6 +737,7 @@ function createApp(options = {}) {
       const messages = buildOrderMessages(reservation, {
         adminUrl: publicSiteUrl + '/shop/admin/',
         alertTo: orderAlertTo,
+        catalog,
       });
       await sendOrderMail({
         sessionId: claim.sessionId,
@@ -708,6 +774,7 @@ function createApp(options = {}) {
       const messages = buildFulfillmentMessages(reservation, {
         status,
         alertTo: orderAlertTo,
+        catalog,
       });
       await sendOrderMail({
         sessionId: reservationId + '-' + status + '-' + claim.index + '-' + claim.at,
@@ -812,10 +879,10 @@ function snapshotShipToComplete(snapshot) {
     }
   }
 
-  return { app, inventory, notify, sweep, handleStripeEvent, publicSiteUrl, notifyFulfillment, shipping };
+  return { app, inventory, notify, sweep, handleStripeEvent, publicSiteUrl, notifyFulfillment, shipping, catalog };
 }
 
-function publicSession(session) {
+function publicSession(session, catalog) {
   let items = [];
   try {
     items = JSON.parse((session.metadata && session.metadata.items) || '[]');
@@ -830,7 +897,7 @@ function publicSession(session) {
     fulfillment: session.metadata && session.metadata.fulfillment || '',
     items: items.map((item) => ({
       variantId: item.variantId,
-      name: variantName(item.variantId),
+      name: variantName(item.variantId, catalog),
       qty: item.qty,
     })),
     amountSubtotal: session.amount_subtotal || 0,

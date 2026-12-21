@@ -77,15 +77,16 @@ async function financialsFromPaymentIntent(stripe, paymentIntentId) {
  * One row for the dashboard. All money in integer cents (USD).
  * productRevenue excludes shipping and tax. Royalty is on product revenue.
  */
-function exportRow(reservation, env) {
+function exportRow(reservation, env, catalog) {
   const order = reservation.order || {};
   const fin = order.financials || null;
   const fulfillment = reservation.fulfillment || { status: 'paid', history: [] };
   const lines = (reservation.items || []).map((item) => {
-    const variant = VARIANTS[item.variantId] || {};
-    const unit = PRICE_CENTS;
+    const sku = catalog && catalog.get(item.variantId);
+    const variant = sku || VARIANTS[item.variantId] || {};
+    const unit = sku && Number.isInteger(sku.priceCents) ? sku.priceCents : PRICE_CENTS;
     const revenue = unit * item.qty;
-    const rate = royaltyRate(item.variantId, env);
+    const rate = sku && typeof sku.royaltyRate === 'number' ? sku.royaltyRate : royaltyRate(item.variantId, env);
     return {
       variantId: item.variantId,
       sku: variant.sku || item.variantId,

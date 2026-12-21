@@ -6,6 +6,7 @@
 const PRICE_CENTS = 1200;
 const SHIP_FLAT_CENTS = 495;
 const SHIP_FREE_MIN_QTY = 2;
+const SHIP_FREE_MIN_CENTS = 2400;
 const SHIP_MAX_QTY = 5;
 const LINE_MAX_QTY = 50;
 const LOW_STOCK_THRESHOLD = 20;
@@ -56,7 +57,7 @@ function checkoutImageUrl(publicSiteUrl, imagePath) {
   return origin + file;
 }
 
-function shippingQuote(fulfillment, totalQty) {
+function shippingQuote(fulfillment, totalQty, options) {
   if (fulfillment === 'pickup') {
     return {
       cents: 0,
@@ -80,7 +81,8 @@ function shippingQuote(fulfillment, totalQty) {
     error.status = 400;
     throw error;
   }
-  if (totalQty >= SHIP_FREE_MIN_QTY) {
+  const subtotalCents = options && Number.isInteger(options.subtotalCents) ? options.subtotalCents : null;
+  if (totalQty >= SHIP_FREE_MIN_QTY || (subtotalCents != null && subtotalCents >= SHIP_FREE_MIN_CENTS)) {
     return {
       cents: 0,
       location: 'home',
@@ -96,18 +98,31 @@ function shippingQuote(fulfillment, totalQty) {
   };
 }
 
-function normalizeItems(items) {
+function lookupVariant(id, variants) {
+  if (variants && variants[id]) return variants[id];
+  if (!variants && VARIANTS[id]) return VARIANTS[id];
+  return null;
+}
+
+function normalizeItems(items, variants, options) {
   if (!Array.isArray(items) || items.length === 0) {
     const error = new Error('Your cart is empty.');
     error.status = 400;
     throw error;
   }
+  const allowUnavailable = Boolean(options && options.allowUnavailable);
   const merged = new Map();
   for (const raw of items) {
     const id = raw && raw.variantId;
     const qty = raw && raw.qty;
-    if (!VARIANTS[id]) {
+    const variant = lookupVariant(id, variants);
+    if (!variant) {
       const error = new Error('Unknown item.');
+      error.status = 400;
+      throw error;
+    }
+    if (!allowUnavailable && variants && (variant.visible !== true || variant.archived === true)) {
+      const error = new Error('Item is not currently available.');
       error.status = 400;
       throw error;
     }
@@ -163,6 +178,7 @@ module.exports = {
   PRICE_CENTS,
   SHIP_FLAT_CENTS,
   SHIP_FREE_MIN_QTY,
+  SHIP_FREE_MIN_CENTS,
   SHIP_MAX_QTY,
   SHIP_LIMIT_MESSAGE,
   LOW_STOCK_THRESHOLD,

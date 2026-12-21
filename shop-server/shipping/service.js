@@ -17,7 +17,8 @@ const {
   validationMessages,
 } = require('./addresses');
 const { parseParcel } = require('./parcel');
-const { presetForQty, publicShippingConfig } = require('./config');
+const { presetForQty, publicShippingConfig, formatOz } = require('./config');
+const { parcelWeightOz } = require('../catalog-store');
 const { shippingView } = require('./view');
 const { labelUrlExpired, transactionOlderThanOneYear } = require('./label-url');
 const { redact } = require('./shippo');
@@ -99,8 +100,15 @@ function rateExpiredMessage(text) {
   return /expir|stale|too old|no longer valid/i.test(String(text || ''));
 }
 
-function createShippingService({ inventory, config, provider, options = {} }) {
+function createShippingService({ inventory, config, provider, catalog, options = {} }) {
   const now = nowFn(options);
+
+  function defaultParcelFor(reservation) {
+    const qty = (reservation.items || []).reduce((sum, item) => sum + item.qty, 0);
+    const preset = presetForQty(qty);
+    if (!catalog) return preset;
+    return Object.assign({}, preset, { weight: formatOz(parcelWeightOz(reservation.items, catalog)) });
+  }
   const inFlight = new Map();
 
   function configuredOrThrow() {
@@ -231,7 +239,7 @@ function createShippingService({ inventory, config, provider, options = {} }) {
     }
     const qty = (reservation.items || []).reduce((sum, item) => sum + item.qty, 0);
     const savedParcel = reservation.fulfillment && reservation.fulfillment.package && reservation.fulfillment.package.parcel;
-    const parcel = parseParcel(body && body.parcel, savedParcel || presetForQty(qty));
+    const parcel = parseParcel(body && body.parcel, savedParcel || defaultParcelFor(reservation));
     const destination = destinationFor(reservation, body);
     const originResult = await validateOne(config.origin, 'origin');
     const destResult = await validateOne(destination, 'destination');
@@ -717,7 +725,7 @@ function createShippingService({ inventory, config, provider, options = {} }) {
     const savedPackage = reservation.fulfillment && reservation.fulfillment.package;
     return Object.assign(shippingView(reservation, now()), {
       config: publicShippingConfig(config),
-      defaultParcel: presetForQty((reservation.items || []).reduce((sum, item) => sum + item.qty, 0)),
+      defaultParcel: defaultParcelFor(reservation),
       savedParcel: savedPackage && savedPackage.parcel ? savedPackage.parcel : null,
       savedPresetId: savedPackage && savedPackage.presetId ? savedPackage.presetId : null,
     });

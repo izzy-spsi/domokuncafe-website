@@ -116,6 +116,18 @@
 .badge--limited { background: #FFD98B; color: var(--brown-dark); }
 .badge--low { background: var(--red); color: #fff; }
 .badge--sold { background: var(--brown-dark); color: #fff; }
+.badge--run { background: #CC2222; color: #fff; }
+.photo-placeholder {
+  aspect-ratio: 1600 / 812;
+  background: #f4e9dc;
+  display: block;
+  width: 100%;
+}
+.cart-line .photo-placeholder { width: 5.5rem; min-height: 5.5rem; aspect-ratio: 1 / 1; }
+.variant-picks { display: flex; flex-wrap: wrap; gap: .4rem; margin: .6rem 0; }
+.variant-picks button { background: #fff; color: var(--brown-dark); border: 1px solid #cdb9a5; }
+.variant-picks button.on { background: #CC2222; border-color: #CC2222; color: #fff; }
+.product-card .add-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .badge[hidden] { display: none; }
 
 .product { display: grid; gap: 1.4rem; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); align-items: start; }

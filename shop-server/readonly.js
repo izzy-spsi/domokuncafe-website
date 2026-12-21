@@ -203,10 +203,11 @@ function readInventoryOrThrow(inventory) {
   return inventory.read();
 }
 
-function stockCounts(inventory, data) {
+function stockCounts(inventory, data, catalog) {
   const held = inventory.heldCounts();
   const variants = {};
-  for (const id of Object.keys(VARIANTS)) {
+  const stockIds = catalog ? catalog.ids({ includeArchived: true }) : Object.keys(VARIANTS);
+  for (const id of stockIds) {
     const row = (data.variants && data.variants[id]) || {};
     const heldRow = held[id] || {};
     if (inventory.sharedStock) {
@@ -283,7 +284,7 @@ function normalizeListQuery(query) {
   };
 }
 
-function createReadonlyStore(inventory) {
+function createReadonlyStore(inventory, catalog) {
   function health() {
     const info = inventoryReadable(inventory);
     if (!info.readable) {
@@ -370,7 +371,7 @@ function createReadonlyStore(inventory) {
       unitsSoldBySku,
       fulfillmentStatusCounts,
       fulfillmentStateCounts,
-      stock: stockCounts(inventory, data),
+      stock: stockCounts(inventory, data, catalog),
       unpaidOrExpiredCheckoutCount: unpaidOrExpired.length,
       lastOrderAt: iso(lastOrderAt || null),
       currency: 'usd',
@@ -415,7 +416,7 @@ function createReadonlyStore(inventory) {
     }));
     const payload = {
       stockMode: inventory.sharedStock ? 'shared' : 'split',
-      variants: stockCounts(inventory, data),
+      variants: stockCounts(inventory, data, catalog),
       holds,
       adjustments: (data.adjustments || []).slice().reverse(),
     };
@@ -431,24 +432,43 @@ function createReadonlyStore(inventory) {
     return payload;
   }
 
-  function catalog() {
-    const variants = Object.keys(VARIANTS).map((id) => {
-      const variant = VARIANTS[id];
+  function catalogView() {
+    const source = catalog
+      ? catalog.list().filter((sku) => sku.archived !== true)
+      : Object.keys(VARIANTS).map((id) => Object.assign({ priceCents: PRICE_CENTS }, VARIANTS[id]));
+    const variants = source.map((variant) => {
       return {
         id: variant.id,
-        sku: skuFor(id),
+        sku: variant.sku || variant.id,
         name: variant.name,
         productName: variant.productName,
         description: variant.description,
         image: variant.image,
-        priceCents: PRICE_CENTS,
+        priceCents: variant.priceCents || PRICE_CENTS,
+        visible: variant.visible !== false,
         currency: 'usd',
       };
     });
+    const products = [];
+    const seen = new Map();
+    for (const variant of variants) {
+      const productId = (catalog && catalog.get(variant.id) && catalog.get(variant.id).productId) || 'keycap-keychains';
+      if (!seen.has(productId)) {
+        const product = {
+          id: productId,
+          name: variant.productName,
+          priceCents: variant.priceCents,
+          variantIds: [],
+        };
+        seen.set(productId, product);
+        products.push(product);
+      }
+      seen.get(productId).variantIds.push(variant.id);
+    }
     return {
       currency: 'usd',
       priceCents: PRICE_CENTS,
-      products: [{
+      products: products.length ? products : [{
         id: 'keycap-keychains',
         name: 'Domo Cafe Keycap Keychains',
         priceCents: PRICE_CENTS,
@@ -476,7 +496,7 @@ function createReadonlyStore(inventory) {
     };
   }
 
-  return { health, summary, listOrders, getOrder, inventory: inventoryView, catalog };
+  return { health, summary, listOrders, getOrder, inventory: inventoryView, catalog: catalogView };
 }
 
 module.exports = {

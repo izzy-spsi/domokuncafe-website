@@ -56,6 +56,24 @@ class Inventory {
     this.sharedStock = Boolean(options.sharedStock);
     this.setConfirmedAfter(options.confirmedAfter);
     this.queue = Promise.resolve();
+    this.knownIds = typeof options.knownIds === 'function' ? options.knownIds : null;
+  }
+
+  setKnownIds(fn) {
+    this.knownIds = typeof fn === 'function' ? fn : null;
+  }
+
+  variantIds(options = {}) {
+    if (this.knownIds) {
+      const ids = this.knownIds(options);
+      if (Array.isArray(ids) && ids.length) return ids;
+    }
+    return Object.keys(VARIANTS);
+  }
+
+  isKnownVariant(variantId) {
+    if (VARIANTS[variantId]) return true;
+    return this.variantIds({ includeArchived: true }).includes(variantId);
   }
 
   /**
@@ -149,7 +167,7 @@ class Inventory {
 
   allSlots() {
     const slots = [];
-    for (const id of Object.keys(VARIANTS)) {
+    for (const id of this.variantIds()) {
       for (const location of this.pools()) slots.push(id + ':' + location);
     }
     return slots;
@@ -589,7 +607,7 @@ class Inventory {
   /** Set a stock count after a physical count. Logged with the reason. */
   setStock(variantId, location, count, reason, by) {
     return this.lock(() => {
-      if (!VARIANTS[variantId] || !this.pools().includes(location)) {
+      if (!this.isKnownVariant(variantId) || !this.pools().includes(location)) {
         const error = new Error('Unknown variant or location.');
         error.status = 400;
         throw error;
@@ -696,20 +714,43 @@ class Inventory {
     if (this.sharedStock) {
       // One count per design. cafe and home both show it so the storefront caps
       // each fulfillment at the shared count; total is that count, not a sum.
-      for (const id of Object.keys(VARIANTS)) {
+      for (const id of this.variantIds({ includeArchived: true })) {
         const row = data.variants[id] || {};
         const shared = typeof row.shared === 'number' && row.shared > 0 ? row.shared : 0;
         variants[id] = { cafe: shared, home: shared, total: shared, shared };
       }
       return { variants, stockMode: 'shared' };
     }
-    for (const id of Object.keys(VARIANTS)) {
+    for (const id of this.variantIds({ includeArchived: true })) {
       const row = data.variants[id] || {};
       const cafe = typeof row.cafe === 'number' && row.cafe > 0 ? row.cafe : 0;
       const home = typeof row.home === 'number' && row.home > 0 ? row.home : 0;
       variants[id] = { cafe, home, total: cafe + home };
     }
     return { variants };
+  }
+
+  /**
+   * Add a catalog SKU to inventory.json without touching existing counts or
+   * reservations. Starting stock defaults to 0/0. When the inventory guard is
+   * on, the new counts are marked confirmed because an admin just entered them.
+   */
+  ensureSku(variantId, counts = {}) {
+    return this.lock(() => {
+      const data = this.read();
+      if (data.variants[variantId]) return { existed: true, variantId };
+      const home = Number.isInteger(counts.home) && counts.home >= 0 ? counts.home : 0;
+      const cafe = Number.isInteger(counts.cafe) && counts.cafe >= 0 ? counts.cafe : 0;
+      const shared = Number.isInteger(counts.shared) && counts.shared >= 0 ? counts.shared : home + cafe;
+      data.variants[variantId] = this.sharedStock ? { shared } : { cafe, home };
+      if (this.requireConfirmed) {
+        const at = Date.now();
+        data.confirmed = data.confirmed || {};
+        data.confirmed[variantId] = this.sharedStock ? { shared: at } : { cafe: at, home: at };
+      }
+      this.write(data);
+      return { existed: false, variantId };
+    });
   }
 
   pruneEvents(data) {

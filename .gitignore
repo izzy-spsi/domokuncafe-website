@@ -3,3 +3,4 @@ node_modules/
 .DS_Store
 shop-server/data/*.json
 shop-server/data/*.tmp
+shop-server/data/catalog-images/

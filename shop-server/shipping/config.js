@@ -153,6 +153,7 @@ module.exports = {
   originFromEnv,
   tokenMode,
   weightForSetCount,
+  formatOz,
   presetForQty,
   publicShippingConfig,
 };
