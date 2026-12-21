@@ -474,9 +474,7 @@
       });
     })).then(function (slips) {
       if (!slips.length) return;
-      showSlipPreview(slips[0]);
-      var preview = $('[data-slip-preview]');
-      slips.slice(1).forEach(function (order) { preview.appendChild(slip(order)); });
+      showSlipPreview(slips);
     }).catch(function (error) { alert(error.message); });
   });
   $('[data-select-ship]').addEventListener('change', function (event) {
@@ -602,77 +600,38 @@
     return skipped;
   }
 
-  var slipPrintWatch = null;
-
-  function printMediaOpen() {
-    return Boolean(window.matchMedia && window.matchMedia('print').matches);
-  }
+  var armedSlipOrders = [];
 
   function clearSlipPrintMode() {
+    armedSlipOrders = [];
     document.body.classList.remove('printing');
     var box = $('[data-slips]');
-    if (box) box.classList.remove('print-ready');
+    if (!box) return;
+    box.classList.remove('print-ready');
+    box.textContent = '';
   }
 
-  function watchSlipPrintEnd() {
-    if (slipPrintWatch) slipPrintWatch();
-    var finished = false;
-    var sawPrintMedia = printMediaOpen();
-    var timer = 0;
-    var media = window.matchMedia ? window.matchMedia('print') : null;
-
-    function stopWatching() {
-      window.removeEventListener('afterprint', onAfterPrint);
-      if (media) {
-        if (media.removeEventListener) media.removeEventListener('change', onMedia);
-        else if (media.removeListener) media.removeListener(onMedia);
-      }
-      if (timer) {
-        clearTimeout(timer);
-        timer = 0;
-      }
-      slipPrintWatch = null;
-    }
-
-    function finish() {
-      if (finished || printMediaOpen()) return;
-      finished = true;
-      stopWatching();
+  function armPackingSlipPrint(orders) {
+    armedSlipOrders = (orders || []).slice();
+    var box = $('[data-slips]');
+    if (!box) return;
+    document.body.classList.remove('printing-label');
+    box.textContent = '';
+    armedSlipOrders.forEach(function (order) { box.appendChild(slip(order)); });
+    if (!armedSlipOrders.length) {
       clearSlipPrintMode();
+      return;
     }
-
-    function onAfterPrint() {
-      /* iPhone Safari fires afterprint as soon as the print sheet opens,
-         before it builds the preview. Keep the packing-slip print layout
-         until print media actually ends. */
-      if (printMediaOpen()) {
-        sawPrintMedia = true;
-        return;
-      }
-      if (sawPrintMedia) finish();
-    }
-
-    function onMedia(event) {
-      if (event.matches) {
-        sawPrintMedia = true;
-        return;
-      }
-      finish();
-    }
-
-    slipPrintWatch = function () {
-      finished = true;
-      stopWatching();
-    };
-    window.addEventListener('afterprint', onAfterPrint);
-    if (media) {
-      if (media.addEventListener) media.addEventListener('change', onMedia);
-      else if (media.addListener) media.addListener(onMedia);
-    }
-    timer = setTimeout(finish, 120000);
+    /* Keep the print-only layout armed while slips are loaded. These
+       classes only affect @media print, and iPhone Safari can fire
+       afterprint or matchMedia('print') false while the AirPrint sheet
+       is still rebuilding the preview. */
+    document.body.classList.add('printing');
+    box.classList.add('print-ready');
   }
 
   function openPrint(nodes) {
+    armedSlipOrders = [];
     var box = $('[data-slips]');
     box.textContent = '';
     nodes.forEach(function (node) { box.appendChild(node); });
@@ -685,15 +644,20 @@
       }
       showLabelWarning([]);
     }
+    document.body.classList.remove('printing-label');
     document.body.classList.add('printing');
     box.classList.add('print-ready');
-    watchSlipPrintEnd();
     window.print();
   }
 
   function printSlips(orders) {
-    openPrint(orders.map(slip));
+    armPackingSlipPrint(orders);
+    window.print();
   }
+
+  window.addEventListener('beforeprint', function () {
+    if (armedSlipOrders.length) armPackingSlipPrint(armedSlipOrders);
+  });
 
   function packingSlipOrder(data, listed) {
     listed = listed || {};
@@ -710,18 +674,20 @@
     };
   }
 
-  function showSlipPreview(order) {
+  function showSlipPreview(orders) {
     var preview = $('[data-slip-preview]');
     if (!preview) return;
+    orders = Array.isArray(orders) ? orders : [orders];
     preview.hidden = false;
     preview.textContent = '';
     preview.appendChild(el('p', { class: 'hint', text: 'Packing slip preview. Printing does not buy postage.' }));
     preview.appendChild(el('button', {
       type: 'button',
       text: 'Open print dialog',
-      onclick: function () { printSlips([order]); },
+      onclick: function () { printSlips(orders); },
     }));
-    preview.appendChild(slip(order));
+    orders.forEach(function (order) { preview.appendChild(slip(order)); });
+    armPackingSlipPrint(orders);
     setWorkOpen(true);
     focusPanel(preview);
   }
@@ -1371,6 +1337,7 @@
     workError('');
     var preview = $('[data-slip-preview]');
     if (preview) preview.hidden = true;
+    clearSlipPrintMode();
     api('/api/admin/orders/' + encodeURIComponent(order.id)).then(function (full) {
       renderWork(full);
       if (firstOpen) focusPanel($('[data-work-panel]'));
@@ -1381,6 +1348,7 @@
     $('[data-work-panel]').hidden = true;
     shippingPanel().hidden = true;
     if ($('[data-slip-preview]')) $('[data-slip-preview]').hidden = true;
+    clearSlipPrintMode();
     state.workId = null;
     setWorkOpen(false);
   });

@@ -146,18 +146,25 @@ body.measuring-labels .slips {
 
 @media print {
   body { background: #fff; }
-  /* Packing-slip print layout cannot depend only on body.printing.
-     iPhone Safari fires afterprint before it builds the preview, which
-     used to drop that class and print the whole admin page. */
+  /* Packing slips stay in the print root while the preview is open.
+     iPhone Safari fires afterprint as soon as the sheet opens and can
+     toggle matchMedia('print') when a printer is chosen, so this layout
+     cannot depend on a class those events might clear. */
   body.printing .screen,
-  body:has([data-slips].print-ready) .screen { display: none; }
+  body:has([data-slips].print-ready) .screen,
+  body:has([data-slips] .slip) .screen { display: none; }
   body.printing .slips,
-  [data-slips].print-ready { display: block; visibility: visible; position: static; }
+  [data-slips].print-ready,
+  [data-slips]:has(.slip) { display: block; visibility: visible; position: static; }
   body.printing .slip,
-  [data-slips].print-ready .slip { break-after: page; page-break-after: always; }
+  [data-slips].print-ready .slip,
+  [data-slips]:has(.slip) .slip { break-after: page; page-break-after: always; }
   body.printing .slip:last-child,
-  [data-slips].print-ready .slip:last-child { break-after: auto; page-break-after: auto; }
-  body.printing-label .screen, body.printing-label .slips { display: none; }
+  [data-slips].print-ready .slip:last-child,
+  [data-slips]:has(.slip) .slip:last-child { break-after: auto; page-break-after: auto; }
+  body.printing-label .screen,
+  body.printing-label .slips,
+  body.printing-label [data-slips] { display: none !important; }
   body.printing-label .label-print { display: block; }
   body.printing-label .label-print-toolbar, body.printing-label .hint { display: none; }
   body.printing-label .label-frame { page: label4x6; width: 4in; height: 6in; border: 0; }
