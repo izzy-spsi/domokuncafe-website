@@ -220,10 +220,11 @@
           <div class="label-print-toolbar">
             <strong>4×6 carrier label</strong>
             <button type="button" data-label-print-go>Open print dialog</button>
+            <a class="ghost" data-label-raw-pdf href="#" target="_blank" rel="noopener">Open raw PDF</a>
             <button type="button" class="ghost" data-label-print-close>Close</button>
           </div>
-          <p class="hint">Native 4×6 inch PDF. In the print or AirPrint dialog, select the Rollo Wireless printer and 4×6 paper size. Printing requires that confirmation.</p>
-          <iframe class="label-frame" data-label-frame title="4 by 6 carrier label"></iframe>
+          <p class="hint">The 4×6 label is drawn as a sharp image for AirPrint. In the print dialog, select the Rollo Wireless printer and 4×6 paper at 100% scale. Open raw PDF is a manual fallback.</p>
+          <img class="label-preview-image" data-label-image alt="4 by 6 carrier label">
         </section>
         <p class="hidden-selection" data-hidden-selection hidden></p>
         <label class="include-hidden" data-include-hidden-label hidden><input type="checkbox" data-include-hidden> Include hidden orders in this print</label>
@@ -302,5 +303,8 @@
   </div>
 
   <div class="slips" data-slips></div>
+  <div class="label-print-root" data-label-print-root>
+    <img class="label-image" data-label-print-image alt="">
+  </div>
 </body>
 </html>

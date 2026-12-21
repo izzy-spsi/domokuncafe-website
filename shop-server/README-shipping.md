@@ -35,7 +35,7 @@ On `/shop/admin/`, work the daily queues, then open **Work order**:
 2. Save a package preset and the scale weight (oz, lb+oz, or grams).
 3. Print a packing slip. That never buys postage and never shows label cost.
 4. Open **Postage**: validate the address, get live rates, pick one USPS rate, and buy the label. UPS rates are listed for comparison, but UPS buying is disabled for now. There is no silent auto-buy.
-5. Print the native 4×6 PDF. If the signed `label_url` `Expires` time is past, reprint refreshes it with `GET /transactions/{id}` and does **not** buy another label.
+5. Print the 4×6 label. Staff admin rasterizes the stored PDF (or PNG) to a sharp image and opens the system print dialog. If the signed `label_url` `Expires` time is past, reprint refreshes it with `GET /transactions/{id}` and does **not** buy another label.
 6. Mark label created, record handoff and the acceptance scan note, then move the order to in transit and delivered.
 7. If a purchase times out, use **Reconcile purchase** before retrying.
 
@@ -71,10 +71,11 @@ The Rollo Wireless is an AirPrint-compatible Wi-Fi label printer. Load 4×6 ther
 **iPhone / iPad**
 
 1. Join the same Wi-Fi as the Rollo. Install the Rollo app if the printer is not already on the network.
-2. In staff admin, open the purchased label and tap **Print 4×6 label**.
-3. The system print / AirPrint sheet opens. Choose the Rollo printer.
-4. Set paper size to **4×6**. Turn scaling off if the sheet offers it.
+2. In staff admin, open the purchased label and tap **Print 4×6 label**. The preview stays armed for AirPrint.
+3. Tap **Open print dialog**. The system print / AirPrint sheet opens in that same tap. Choose the Rollo printer.
+4. Set paper size to **4×6**. Turn scaling off if the sheet offers it (100%).
 5. Confirm Print. iOS always asks for that confirmation.
+6. **Open raw PDF** is a manual fallback if the image preview cannot be used.
 
 **Mac**
 
@@ -98,7 +99,7 @@ All of these require the admin session or `Authorization: Bearer <ADMIN_TOKEN>`.
 | `POST` | `/api/admin/orders/:id/shipping/reconcile` | Look up Shippo transactions for the stored rate / metadata before any retry. |
 | `POST` | `/api/admin/orders/:id/shipping/label` | Refresh an expired `label_url` via `GET /transactions/{id}`. |
 | `POST` | `/api/admin/orders/:id/shipping/reprint` | Reprint the stored label. Refreshes an expired URL. Never calls `POST /transactions`. |
-| `GET` | `/api/admin/orders/:id/shipping/label-file` | Streams the purchased PDF for the 4×6 print view. |
+| `GET` | `/api/admin/orders/:id/shipping/label-file` | Streams the purchased PDF (or PNG) for the 4×6 print view. Staff admin draws that file as a 300 DPI image before AirPrint. |
 | `POST` | `/api/admin/orders/:id/shipping/refund` | Admin only. `POST /refunds` for the current transaction. Duplicate refunds reuse the stored refund. |
 | `POST` | `/api/admin/orders/:id/shipping/refund/refresh` | Admin only. `GET /refunds/{id}` (`QUEUED` / `SUCCESS` / `ERROR`). |
 | `GET` | `/api/admin/queues` | Daily fulfillment queues and counts. Optional `queue` and `date`. |
