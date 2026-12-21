@@ -181,7 +181,7 @@ async function evaluate(cdp, expression) {
 
 async function waitFor(cdp, expression) {
   const start = Date.now();
-  while (Date.now() - start < 8000) {
+  while (Date.now() - start < 20000) {
     if (await evaluate(cdp, expression)) return;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
@@ -348,11 +348,65 @@ test('packing slip print CSS and script keep slips armed through iOS print-media
   assert.doesNotMatch(adminJs, /watchSlipPrintEnd/);
   assert.doesNotMatch(adminJs, /window\.matchMedia/);
   assert.doesNotMatch(adminJs, /addEventListener\('afterprint'/);
-  assert.match(adminHtml, /admin\.css\?v=slip-print-ios/);
-  assert.match(adminHtml, /admin\.js\?v=slip-print-ios/);
+  assert.match(adminHtml, /admin\.css\?v=slip-print-ios-2/);
+  assert.match(adminHtml, /admin\.js\?v=slip-print-ios-2/);
   assert.match(adminJs, /showSlipPreview\(slips\)/);
   assert.doesNotMatch(adminJs, /printSlips\(\[order\]\)/);
+  assert.match(adminCss, /@page \{ margin: 0\.18in; \}/);
+  assert.match(adminCss, /max-width: 5in/);
+  assert.match(adminCss, /max-height: 7in/);
+  assert.match(adminCss, /break-inside: avoid/);
+  assert.doesNotMatch(adminCss, /@page slips \{[^}]*size:\s*letter/);
 });
+
+function longAddress() {
+  return {
+    name: 'Ada Buyer',
+    line1: '1847 Heritage Grove Circle',
+    line2: 'Apartment 12B Building C',
+    city: 'Rancho Santa Margarita',
+    state: 'CA',
+    postalCode: '92688',
+    country: 'US',
+  };
+}
+
+function longLines(count) {
+  const names = [
+    'Domo Cafe Keycap Keychains — White Chef Extra Long Product Name',
+    'Domo Cafe Keycap Keychains — Pink Classic Extra Long Product Name',
+    'Domo Cafe Keycap Keychains — White Chef Limited Holiday Product Name',
+    'Domo Cafe Keycap Keychains — Pink Classic Limited Holiday Product Name',
+  ];
+  return names.slice(0, count).map((product, index) => ({
+    variantId: index % 2 ? 'pink-classic' : 'white-chef',
+    sku: index % 2 ? 'pink-classic' : 'white-chef',
+    product,
+    qty: index === 2 ? 2 : 1,
+  }));
+}
+
+function realisticOrder(id, lineCount, extra) {
+  return syntheticOrder(Object.assign({
+    id,
+    fulfillmentStatus: 'paid',
+    fulfillmentState: 'unfulfilled',
+    email: 'ada.buyer.longname@example.com',
+    shippingAddress: longAddress(),
+    lines: longLines(lineCount),
+  }, extra || {}));
+}
+
+const PAPER = {
+  '4x6': { paperWidth: 4, paperHeight: 6, marginTop: 0.18, marginBottom: 0.18, marginLeft: 0.18, marginRight: 0.18, scale: 1, preferCSSPageSize: false, printBackground: true },
+  letter: { paperWidth: 8.5, paperHeight: 11, marginTop: 0.18, marginBottom: 0.18, marginLeft: 0.18, marginRight: 0.18, scale: 1, preferCSSPageSize: false, printBackground: true },
+};
+
+async function printPaper(page, paper) {
+  await page.send('Emulation.setEmulatedMedia', { media: 'print' });
+  const pdf = await page.send('Page.printToPDF', PAPER[paper]);
+  return pdfPageCount(Buffer.from(pdf.data, 'base64'));
+}
 
 test('iPhone print preview keeps only the packing slip when afterprint fires immediately', { timeout: 60000 }, async () => {
   assert.ok(CHROME, 'Chrome is required');
@@ -453,3 +507,65 @@ test('batch print slips for all paid prints one page per slip after iOS re-pagin
   assert.match(result.printed.visibleText, /200 Sample Ave/);
   assert.match(result.printed.visibleText, /Pink Classic/);
 });
+
+for (const lineCount of [2, 4]) {
+  for (const paper of ['4x6', 'letter']) {
+    test(lineCount + '-item packing slip prints on 1 page at ' + paper + ' and 100% scale', { timeout: 60000 }, async () => {
+      assert.ok(CHROME, 'Chrome is required');
+      const order = realisticOrder('res_c5c0e2aa', lineCount, { fulfillmentStatus: 'packed', fulfillmentState: 'packed' });
+      const pages = await withAdminPage({ width: 390, height: 844, mobile: true }, [order], async (page) => {
+        await evaluate(page, `Array.from(document.querySelectorAll('[data-orders] tr')).find(function (row) {
+          return row.innerText.indexOf('C5C0E2AA') !== -1;
+        }).querySelector('button').click()`);
+        await waitFor(page, '!document.querySelector("[data-work-panel]").hidden');
+        await evaluate(page, 'document.querySelector("[data-work-slip]").click()');
+        await waitFor(page, 'document.querySelector("[data-slip-preview] .slip")');
+        const preview = await evaluate(page, 'document.querySelector("[data-slip-preview]").innerText');
+        assert.match(preview, /Rancho Santa Margarita, CA 92688/);
+        assert.match(preview, /Extra Long Product Name/);
+        await evaluate(page, `window.print = function () { window.__printed = (window.__printed || 0) + 1; };`);
+        await evaluate(page, `Array.from(document.querySelectorAll('[data-slip-preview] button')).find(function (btn) {
+          return btn.textContent === 'Open print dialog';
+        }).click()`);
+        await waitFor(page, 'window.__printed === 1');
+        const printed = await printedSnapshot(page);
+        assert.equal(printed.screenDisplay, 'none');
+        assert.match(printed.visibleText, /Thank you for supporting Domo Cafe/);
+        assert.match(printed.visibleText, /USPS Ground Advantage/);
+        assert.doesNotMatch(printed.visibleText, /To-Pick/);
+        return printPaper(page, paper);
+      });
+      assert.equal(pages, 1, lineCount + '-item slip should be 1 page at ' + paper + ', got ' + pages);
+    });
+  }
+}
+
+for (const paper of ['4x6', 'letter']) {
+  test('batch packing slips print 1 page per order at ' + paper, { timeout: 60000 }, async () => {
+    assert.ok(CHROME, 'Chrome is required');
+    const orders = [
+      realisticOrder('res_aaa11111', 2),
+      realisticOrder('res_bbb22222', 4, {
+        customerName: 'Bea Buyer',
+        email: 'bea.buyer.longname@example.com',
+        shippingAddress: Object.assign(longAddress(), { name: 'Bea Buyer', line1: '200 Sample Avenue West' }),
+      }),
+    ];
+    const pages = await withAdminPage({ width: 390, height: 844, mobile: true }, orders, async (page) => {
+      await evaluate(page, `window.print = function () { window.__printed = (window.__printed || 0) + 1; };`);
+      await evaluate(page, 'document.querySelector("[data-print-paid]").click()');
+      await waitFor(page, 'document.querySelectorAll("[data-slip-preview] .slip").length === 2');
+      await evaluate(page, `Array.from(document.querySelectorAll('[data-slip-preview] button')).find(function (btn) {
+        return btn.textContent === 'Open print dialog';
+      }).click()`);
+      await waitFor(page, 'window.__printed === 1');
+      const printed = await printedSnapshot(page);
+      assert.equal(printed.slipCount, 2);
+      assert.match(printed.visibleText, /SHIP AAA11111/);
+      assert.match(printed.visibleText, /SHIP BBB22222/);
+      assert.doesNotMatch(printed.visibleText, /Print slips for all paid/);
+      return printPaper(page, paper);
+    });
+    assert.equal(pages, 2, 'batch of 2 slips should be 2 pages at ' + paper + ', got ' + pages);
+  });
+}
