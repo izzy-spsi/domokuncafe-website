@@ -615,7 +615,7 @@
     armedSlipOrders = (orders || []).slice();
     var box = $('[data-slips]');
     if (!box) return;
-    document.body.classList.remove('printing-label');
+    closeLabelPreview();
     box.textContent = '';
     armedSlipOrders.forEach(function (order) { box.appendChild(slip(order)); });
     if (!armedSlipOrders.length) {
@@ -644,7 +644,7 @@
       }
       showLabelWarning([]);
     }
-    document.body.classList.remove('printing-label');
+    closeLabelPreview();
     document.body.classList.add('printing');
     box.classList.add('print-ready');
     window.print();
@@ -657,6 +657,7 @@
 
   window.addEventListener('beforeprint', function () {
     if (armedSlipOrders.length) armPackingSlipPrint(armedSlipOrders);
+    else if (armedLabelPrint) armLabelPrint();
   });
 
   function packingSlipOrder(data, listed) {
@@ -677,6 +678,7 @@
   function showSlipPreview(orders) {
     var preview = $('[data-slip-preview]');
     if (!preview) return;
+    closeLabelPreview();
     orders = Array.isArray(orders) ? orders : [orders];
     preview.hidden = false;
     preview.textContent = '';
@@ -1141,6 +1143,140 @@
       if (preset) fillParcel(preset);
     }).catch(function (error) { shippingError(error.message); });
   });
+  var armedLabelPrint = false;
+  var labelPdfUrl = null;
+  var labelImageUrl = null;
+  var pdfjsLoader = null;
+  var LABEL_DPI = 300;
+
+  function revokeLabelUrls() {
+    if (labelPdfUrl) URL.revokeObjectURL(labelPdfUrl);
+    if (labelImageUrl) URL.revokeObjectURL(labelImageUrl);
+    labelPdfUrl = null;
+    labelImageUrl = null;
+  }
+
+  function closeLabelPreview() {
+    armedLabelPrint = false;
+    document.body.classList.remove('printing-label');
+    var panel = $('[data-label-print]');
+    if (panel) panel.hidden = true;
+    var root = $('[data-label-print-root]');
+    if (root) root.classList.remove('print-ready');
+    var previewImg = $('[data-label-image]');
+    if (previewImg) previewImg.removeAttribute('src');
+    var printImg = $('[data-label-print-image]');
+    if (printImg) printImg.removeAttribute('src');
+    var raw = $('[data-label-raw-pdf]');
+    if (raw) raw.setAttribute('href', '#');
+    revokeLabelUrls();
+  }
+
+  function armLabelPrint() {
+    if (!armedLabelPrint || !labelImageUrl) return;
+    clearSlipPrintMode();
+    var slipPreview = $('[data-slip-preview]');
+    if (slipPreview) slipPreview.hidden = true;
+    document.body.classList.remove('printing');
+    /* Keep the 4×6 print layout armed while the label preview is open.
+       These classes only affect @media print, and iPhone Safari can fire
+       afterprint or matchMedia('print') false while the AirPrint sheet
+       is still rebuilding the preview for the Rollo. */
+    document.body.classList.add('printing-label');
+    var root = $('[data-label-print-root]');
+    if (root) root.classList.add('print-ready');
+    var printImg = $('[data-label-print-image]');
+    if (printImg) printImg.src = labelImageUrl;
+  }
+
+  function loadPdfJs() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    if (!pdfjsLoader) {
+      pdfjsLoader = import('/shop/admin/vendor/pdf.min.js').then(function (mod) {
+        var lib = mod && (mod.GlobalWorkerOptions ? mod : mod.default);
+        if (!lib || !lib.getDocument) throw new Error('Could not load the label renderer.');
+        lib.GlobalWorkerOptions.workerSrc = '/shop/admin/vendor/pdf.worker.min.js';
+        window.pdfjsLib = lib;
+        return lib;
+      });
+    }
+    return pdfjsLoader;
+  }
+
+  function blobLooksLikePng(buffer) {
+    var bytes = new Uint8Array(buffer);
+    return bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+  }
+
+  function canvasToPngBlob(canvas) {
+    return new Promise(function (resolve, reject) {
+      if (canvas.toBlob) {
+        canvas.toBlob(function (png) {
+          if (png) resolve(png);
+          else reject(new Error('Could not draw the 4×6 label image.'));
+        }, 'image/png');
+        return;
+      }
+      try {
+        var data = canvas.toDataURL('image/png');
+        fetch(data).then(function (res) { return res.blob(); }).then(resolve, reject);
+      } catch (error) {
+        reject(error);
+      }
+    });
+  }
+
+  function renderPdfLabel(buffer) {
+    return loadPdfJs().then(function (pdfjsLib) {
+      return pdfjsLib.getDocument({ data: new Uint8Array(buffer), isEvalSupported: false }).promise;
+    }).then(function (pdf) {
+      return pdf.getPage(1);
+    }).then(function (page) {
+      var viewport = page.getViewport({ scale: LABEL_DPI / 72 });
+      var canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(viewport.width));
+      canvas.height = Math.max(1, Math.round(viewport.height));
+      var ctx = canvas.getContext('2d', { alpha: false });
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      return page.render({ canvasContext: ctx, viewport: viewport }).promise.then(function () {
+        return canvasToPngBlob(canvas);
+      });
+    });
+  }
+
+  function renderLabelImage(blob) {
+    return blob.arrayBuffer().then(function (buffer) {
+      var type = String(blob.type || '');
+      if (blobLooksLikePng(buffer) || /^image\/png/i.test(type)) {
+        return new Blob([buffer], { type: 'image/png' });
+      }
+      return renderPdfLabel(buffer);
+    });
+  }
+
+  function showLabelPreview(pdfBlob, imageBlob) {
+    closeLabelPreview();
+    clearSlipPrintMode();
+    var slipPreview = $('[data-slip-preview]');
+    if (slipPreview) slipPreview.hidden = true;
+    labelPdfUrl = URL.createObjectURL(pdfBlob);
+    labelImageUrl = URL.createObjectURL(imageBlob);
+    var previewImg = $('[data-label-image]');
+    var panel = $('[data-label-print]');
+    var raw = $('[data-label-raw-pdf]');
+    if (previewImg) previewImg.src = labelImageUrl;
+    if (raw) raw.href = labelPdfUrl;
+    if (panel) {
+      panel.hidden = false;
+      panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    armedLabelPrint = true;
+    armLabelPrint();
+    setWorkOpen(true);
+    if (panel) focusPanel(panel);
+  }
+
   function printNativeLabel(orderId) {
     return api('/api/admin/orders/' + encodeURIComponent(orderId) + '/shipping/reprint', { method: 'POST', body: {} }).then(function () {
       return fetch(apiBase() + '/api/admin/orders/' + encodeURIComponent(orderId) + '/shipping/label-file', {
@@ -1150,24 +1286,16 @@
       if (!res.ok) return res.json().then(function (json) { throw new Error(json.error || 'Could not open the 4×6 label.'); });
       return res.blob();
     }).then(function (blob) {
-      var url = URL.createObjectURL(blob);
-      var frame = $('[data-label-frame]');
-      var panel = $('[data-label-print]');
-      frame.src = url;
-      panel.hidden = false;
-      panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      $('[data-label-print-go]').onclick = function () {
-        var win = window.open(url, '_blank', 'noopener');
-        if (win) {
-          win.addEventListener('load', function () { win.print(); });
-        } else {
-          clearSlipPrintMode();
-          document.body.classList.add('printing-label');
-          window.print();
-          document.body.classList.remove('printing-label');
-        }
-      };
+      return renderLabelImage(blob).then(function (imageBlob) {
+        showLabelPreview(blob, imageBlob);
+      });
     });
+  }
+
+  function openLabelPrintDialog() {
+    if (!armedLabelPrint || !labelImageUrl) return;
+    armLabelPrint();
+    window.print();
   }
 
   $('[data-ship-print]').addEventListener('click', function () {
@@ -1176,8 +1304,11 @@
   $('[data-ship-reprint]').addEventListener('click', function () {
     printNativeLabel(shippingOrderId).catch(function (error) { shippingError(error.message); });
   });
+  $('[data-label-print-go]').addEventListener('click', function () {
+    openLabelPrintDialog();
+  });
   $('[data-label-print-close]').addEventListener('click', function () {
-    $('[data-label-print]').hidden = true;
+    closeLabelPreview();
   });
   $('[data-ship-refresh-label]').addEventListener('click', function () { shippingPost('/shipping/label', {}); });
   $('[data-ship-reconcile]').addEventListener('click', function () { shippingPost('/shipping/reconcile', {}); });
@@ -1408,6 +1539,7 @@
     var preview = $('[data-slip-preview]');
     if (preview) preview.hidden = true;
     clearSlipPrintMode();
+    closeLabelPreview();
     api('/api/admin/orders/' + encodeURIComponent(order.id)).then(function (full) {
       renderWork(full);
       if (firstOpen) focusPanel($('[data-work-panel]'));
@@ -1419,6 +1551,7 @@
     shippingPanel().hidden = true;
     if ($('[data-slip-preview]')) $('[data-slip-preview]').hidden = true;
     clearSlipPrintMode();
+    closeLabelPreview();
     state.workId = null;
     setWorkOpen(false);
   });
