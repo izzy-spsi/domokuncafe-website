@@ -285,6 +285,58 @@ test('admin postage panel preselects the matching preset for the order set count
   const adminJs = fs.readFileSync(path.join(__dirname, '../../shop/admin/admin.js'), 'utf8');
   assert.match(adminJs, /function selectPresetOption/);
   assert.match(adminJs, /function presetIdForQty/);
-  assert.match(adminJs, /view\.defaultParcel && view\.defaultParcel\.id/);
+  assert.match(adminJs, /function fillWorkScale/);
+  assert.match(adminJs, /view\.savedParcel \|\| view\.defaultParcel/);
   assert.match(adminJs, /selectPresetOption\(\$\('\[data-ship-preset\]'\), presetId\)/);
+  assert.match(adminJs, /\$\('\[data-work-preset\]'\)\.addEventListener\('change'/);
+});
+
+test('saved package scale weight carries into shipping defaults without rounding', async () => {
+  const s = stores();
+  const fake = createFakeShippo();
+  const app = await boot(s, fake);
+  try {
+    const one = await paidOrder(s.inventory, app.handleStripeEvent, 1, 'cs_saved_one');
+    const savedOne = await call(app.server, 'POST', '/api/admin/orders/' + one + '/fulfillment/package', {
+      presetId: 'mailer-1',
+      scale: { unit: 'oz', weight: '1.5' },
+    }, TOKEN);
+    assert.equal(savedOne.status, 200);
+    assert.equal(savedOne.json.parcel.weight, '1.5');
+    assert.equal(savedOne.json.fulfillment.package.parcel.weight, '1.5');
+    const shippingOne = await call(app.server, 'GET', '/api/admin/orders/' + one + '/shipping', null, TOKEN);
+    assert.equal(shippingOne.json.savedParcel.weight, '1.5');
+    assert.equal(shippingOne.json.savedPresetId, 'mailer-1');
+    const quotedOne = await call(app.server, 'POST', '/api/admin/orders/' + one + '/shipping/rates', {}, TOKEN);
+    assert.equal(quotedOne.status, 200);
+    assert.equal(quotedOne.json.shipment.parcel.weight, '1.5');
+
+    const two = await paidOrder(s.inventory, app.handleStripeEvent, 2, 'cs_saved_two');
+    const savedTwo = await call(app.server, 'POST', '/api/admin/orders/' + two + '/fulfillment/package', {
+      presetId: 'mailer-2',
+      scale: { unit: 'oz', weight: '3' },
+    }, TOKEN);
+    assert.equal(savedTwo.json.parcel.weight, '3');
+    const shippingTwo = await call(app.server, 'GET', '/api/admin/orders/' + two + '/shipping', null, TOKEN);
+    assert.equal(shippingTwo.json.savedParcel.weight, '3');
+
+    const custom = await paidOrder(s.inventory, app.handleStripeEvent, 1, 'cs_saved_decimal');
+    const savedDecimal = await call(app.server, 'POST', '/api/admin/orders/' + custom + '/fulfillment/package', {
+      presetId: 'mailer-1',
+      scale: { unit: 'oz', weight: '1.5' },
+    }, TOKEN);
+    assert.equal(savedDecimal.json.parcel.weight, '1.5');
+    const override = await call(app.server, 'POST', '/api/admin/orders/' + custom + '/fulfillment/package', {
+      presetId: 'custom',
+      scale: { unit: 'oz', weight: '4.5' },
+    }, TOKEN);
+    assert.equal(override.status, 200);
+    assert.equal(override.json.parcel.weight, '4.5');
+    const quotedDecimal = await call(app.server, 'POST', '/api/admin/orders/' + custom + '/shipping/rates', {}, TOKEN);
+    assert.equal(quotedDecimal.json.shipment.parcel.weight, '4.5');
+    const shipmentCall = fake.state.calls.filter((row) => row.method === 'POST' && row.path === '/shipments/').pop();
+    assert.equal(shipmentCall.body.parcels[0].weight, '4.5');
+  } finally {
+    app.close();
+  }
 });

@@ -225,7 +225,8 @@ function createShippingService({ inventory, config, provider, options = {} }) {
         : 'A label purchase is in progress or uncertain. Reconcile it before quoting again.');
     }
     const qty = (reservation.items || []).reduce((sum, item) => sum + item.qty, 0);
-    const parcel = parseParcel(body && body.parcel, presetForQty(qty));
+    const savedParcel = reservation.fulfillment && reservation.fulfillment.package && reservation.fulfillment.package.parcel;
+    const parcel = parseParcel(body && body.parcel, savedParcel || presetForQty(qty));
     const destination = destinationFor(reservation, body);
     const originResult = await validateOne(config.origin, 'origin');
     const destResult = await validateOne(destination, 'destination');
@@ -705,9 +706,12 @@ function createShippingService({ inventory, config, provider, options = {} }) {
 
   function get(reservationId) {
     const reservation = shipOrder(reservationId);
+    const savedPackage = reservation.fulfillment && reservation.fulfillment.package;
     return Object.assign(shippingView(reservation, now()), {
       config: publicShippingConfig(config),
       defaultParcel: presetForQty((reservation.items || []).reduce((sum, item) => sum + item.qty, 0)),
+      savedParcel: savedPackage && savedPackage.parcel ? savedPackage.parcel : null,
+      savedPresetId: savedPackage && savedPackage.presetId ? savedPackage.presetId : null,
     });
   }
 

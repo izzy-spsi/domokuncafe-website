@@ -348,8 +348,8 @@ test('packing slip print CSS and script keep slips armed through iOS print-media
   assert.doesNotMatch(adminJs, /watchSlipPrintEnd/);
   assert.doesNotMatch(adminJs, /window\.matchMedia/);
   assert.doesNotMatch(adminJs, /addEventListener\('afterprint'/);
-  assert.match(adminHtml, /admin\.css\?v=slip-print-ios-2/);
-  assert.match(adminHtml, /admin\.js\?v=postage-1-5oz/);
+  assert.match(adminHtml, /admin\.css\?v=work-scale-1-5oz/);
+  assert.match(adminHtml, /admin\.js\?v=work-scale-1-5oz/);
   assert.match(adminJs, /showSlipPreview\(slips\)/);
   assert.doesNotMatch(adminJs, /printSlips\(\[order\]\)/);
   assert.match(adminCss, /@page \{ margin: 0\.18in; \}/);
