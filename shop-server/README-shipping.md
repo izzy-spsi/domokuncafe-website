@@ -34,7 +34,7 @@ On `/shop/admin/`, work the daily queues, then open **Work order**:
 1. Start picking and verify every SKU and the exact ordered quantity.
 2. Save a package preset and the scale weight (oz, lb+oz, or grams).
 3. Print a packing slip. That never buys postage and never shows label cost.
-4. Open **Postage**: validate the address, get live rates, pick one rate, and buy the label. There is no silent auto-buy.
+4. Open **Postage**: validate the address, get live rates, pick one USPS rate, and buy the label. UPS rates are listed for comparison, but UPS buying is disabled for now. There is no silent auto-buy.
 5. Print the 4×6 label. Staff admin rasterizes the stored PDF (or PNG) to a sharp image and opens the system print dialog. If the signed `label_url` `Expires` time is past, reprint refreshes it with `GET /transactions/{id}` and does **not** buy another label.
 6. Mark label created, record handoff and the acceptance scan note, then move the order to in transit and delivered.
 7. If a purchase times out, use **Reconcile purchase** before retrying.

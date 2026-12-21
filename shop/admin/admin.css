@@ -124,6 +124,10 @@ input[type="checkbox"] { width: 1rem; height: 1rem; padding: 0; vertical-align: 
 .shipping-grid label { display: flex; flex-direction: column; gap: .2rem; font-size: .8rem; color: #6d5442; }
 .rate-row { display: flex; gap: .6rem; align-items: center; justify-content: space-between; padding: .45rem 0; border-bottom: 1px solid #eee2d4; }
 .rate-row .small { display: block; }
+.rate-row button { flex: 0 0 auto; white-space: nowrap; }
+.rate-row.rate-disabled { color: #6d5442; }
+.rate-row .rate-disabled-note { color: #8a5a12; font-weight: 600; }
+.rate-row button:disabled { background: #efe6db; color: #6d5442; border-color: #cdb9a5; }
 
 /*
  * Avery 5163 address labels at actual size. Avery lists the stock as

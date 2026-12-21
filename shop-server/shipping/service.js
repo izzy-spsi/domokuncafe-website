@@ -21,6 +21,7 @@ const { presetForQty, publicShippingConfig } = require('./config');
 const { shippingView } = require('./view');
 const { labelUrlExpired, transactionOlderThanOneYear } = require('./label-url');
 const { redact } = require('./shippo');
+const { withPurchasePolicy, rateIsPurchasable, UPS_DISABLED_REASON } = require('./rates');
 
 const ACTIVE_PAID = new Set(['purchased', 'refund_queued']);
 const BLOCK_NEW_QUOTE = new Set(['purchasing', 'uncertain', 'purchased', 'refund_queued']);
@@ -72,6 +73,10 @@ function rateFromShippo(rate, quotedAt, expiresAt) {
     expires_at: expiresAt,
     shipment: rate.shipment || null,
   };
+}
+
+function quotedRateFromShippo(rate, quotedAt, expiresAt) {
+  return withPurchasePolicy(rateFromShippo(rate, quotedAt, expiresAt));
 }
 
 function transactionRateId(transaction) {
@@ -265,7 +270,7 @@ function createShippingService({ inventory, config, provider, options = {} }) {
     const quotedAt = now();
     const expiresAt = quotedAt + config.rateTtlMs;
     const rates = (shipment && Array.isArray(shipment.rates) ? shipment.rates : [])
-      .map((rate) => rateFromShippo(rate, quotedAt, expiresAt))
+      .map((rate) => quotedRateFromShippo(rate, quotedAt, expiresAt))
       .filter((rate) => rate.object_id && rate.amount_cents != null);
     if (!rates.length) {
       throw httpError(502, 'Shippo returned no rates for this parcel. Check carrier accounts and try again.');
@@ -308,6 +313,9 @@ function createShippingService({ inventory, config, provider, options = {} }) {
     const expiresAt = rate.expires_at || current.rate_expires_at;
     if (expiresAt && expiresAt <= now()) {
       throw httpError(409, 'That rate has expired. Get rates again before buying a label.');
+    }
+    if (!rateIsPurchasable(rate)) {
+      throw httpError(403, UPS_DISABLED_REASON + '. Choose a USPS rate.');
     }
     return rate;
   }
