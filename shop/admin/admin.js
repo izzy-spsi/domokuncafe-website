@@ -1005,6 +1005,17 @@
     }).map(function (row) { return row.rate; });
   }
 
+  function rateIsPurchasable(rate) {
+    if (!rate) return false;
+    if (String(rate.provider || '').trim().toUpperCase() === 'UPS') return false;
+    if (rate.purchasable === false) return false;
+    return true;
+  }
+
+  function rateDisabledReason(rate) {
+    return (rate && rate.disabledReason) || 'UPS disabled for now';
+  }
+
   function renderShipping(view) {
     var shipment = view.shipment || {};
     $('[data-shipping-costs]').textContent = 'Customer shipping paid: ' + money(view.customerShippingCents)
@@ -1042,17 +1053,32 @@
     var list = $('[data-ship-rates-list]');
     list.textContent = '';
     ratesByPrice(shipment.rates || []).forEach(function (rate) {
-      var row = el('div', { class: 'rate-row', 'data-rate-id': rate.object_id || '' }, [
-        el('div', {}, [
-          el('strong', { text: (rate.provider || '') + ' ' + (rate.service || '') }),
-          el('span', { class: 'small', text: money(rate.amount_cents) + (rate.estimated_days != null ? ' · ' + rate.estimated_days + ' day' + (rate.estimated_days === 1 ? '' : 's') : '') + (rate.duration_terms ? ' · ' + rate.duration_terms : '') }),
-        ]),
-        el('button', {
-          type: 'button',
-          text: 'Buy this rate',
-          'data-rate-id': rate.object_id || '',
-          onclick: function () { buyRate(rate.object_id); },
-        }),
+      var purchasable = rateIsPurchasable(rate);
+      var reason = rateDisabledReason(rate);
+      var details = [
+        el('strong', { text: (rate.provider || '') + ' ' + (rate.service || '') }),
+        el('span', { class: 'small', text: money(rate.amount_cents) + (rate.estimated_days != null ? ' · ' + rate.estimated_days + ' day' + (rate.estimated_days === 1 ? '' : 's') : '') + (rate.duration_terms ? ' · ' + rate.duration_terms : '') }),
+      ];
+      if (!purchasable) details.push(el('span', { class: 'small rate-disabled-note', text: reason }));
+      var buttonAttrs = {
+        type: 'button',
+        text: purchasable ? 'Buy this rate' : 'Buy disabled',
+        'data-rate-id': rate.object_id || '',
+      };
+      if (purchasable) {
+        buttonAttrs.onclick = function () { buyRate(rate.object_id); };
+      } else {
+        buttonAttrs.disabled = 'disabled';
+        buttonAttrs.title = reason;
+        buttonAttrs['aria-label'] = reason;
+      }
+      var row = el('div', {
+        class: purchasable ? 'rate-row' : 'rate-row rate-disabled',
+        'data-rate-id': rate.object_id || '',
+        'data-purchasable': purchasable ? 'true' : 'false',
+      }, [
+        el('div', {}, details),
+        el('button', buttonAttrs),
       ]);
       list.appendChild(row);
     });
@@ -1121,6 +1147,13 @@
   }
 
   function buyRate(rateId) {
+    var rows = document.querySelectorAll('[data-ship-rates-list] .rate-row');
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].getAttribute('data-rate-id') === String(rateId || '') && rows[i].getAttribute('data-purchasable') === 'false') {
+        shippingError('UPS disabled for now. Choose a USPS rate.');
+        return;
+      }
+    }
     if (!confirm('Buy this shipping label? This charges the Shippo account. Customer-paid shipping is not changed.')) return;
     shippingPost('/shipping/purchase', { rateId: rateId });
   }

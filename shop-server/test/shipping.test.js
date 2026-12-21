@@ -10,6 +10,8 @@ const { createApp } = require('../server');
 const { amountToCents } = require('../shipping/money');
 const { labelUrlExpiresAt, labelUrlExpired } = require('../shipping/label-url');
 const { tokenMode } = require('../shipping/config');
+const { publicRate } = require('../shipping/view');
+const { ratePurchasePolicy, UPS_DISABLED_REASON } = require('../shipping/rates');
 
 const TOKEN = 'test-admin-token-0123456789abcdef';
 const SHIPPO_TOKEN = 'shippo_test_fixture_token_do_not_leak';
@@ -387,6 +389,12 @@ test('live rates, explicit selection, stale rate rejection, and customer shippin
     assert.equal(quoted.json.shipment.rates[0].provider, 'USPS');
     assert.equal(quoted.json.shipment.rates[0].amount_cents, 612);
     assert.equal(quoted.json.shipment.rates[0].service, 'Ground Advantage');
+    assert.equal(quoted.json.shipment.rates[0].purchasable, true);
+    assert.equal(quoted.json.shipment.rates[0].disabledReason, null);
+    assert.equal(quoted.json.shipment.rates[1].provider, 'UPS');
+    assert.equal(quoted.json.shipment.rates[1].object_id, 'rate_ups_ground');
+    assert.equal(quoted.json.shipment.rates[1].purchasable, false);
+    assert.equal(quoted.json.shipment.rates[1].disabledReason, UPS_DISABLED_REASON);
     assert.equal(quoted.json.customerShippingCents, 495);
     assert.equal(quoted.json.actualLabelCostCents, null);
     assert.equal(quoted.json.shipment.mode, 'test');
@@ -435,6 +443,56 @@ test('live rates, explicit selection, stale rate rejection, and customer shippin
   } finally {
     app.close();
   }
+});
+
+test('UPS rates stay listed with USPS and cannot be purchased', async () => {
+  const s = stores();
+  const fake = createFakeShippo();
+  const app = await boot(s, fake);
+  try {
+    const quoted = await quoteOrder(app.server, app.id);
+    assert.equal(quoted.status, 200);
+    const providers = quoted.json.shipment.rates.map((rate) => rate.provider).sort();
+    assert.deepEqual(providers, ['UPS', 'USPS']);
+    const ups = quoted.json.shipment.rates.find((rate) => rate.provider === 'UPS');
+    const usps = quoted.json.shipment.rates.find((rate) => rate.provider === 'USPS');
+    assert.equal(ups.purchasable, false);
+    assert.equal(ups.disabledReason, UPS_DISABLED_REASON);
+    assert.equal(usps.purchasable, true);
+
+    const stored = await call(app.server, 'GET', '/api/admin/orders/' + app.id + '/shipping', null, TOKEN);
+    assert.equal(stored.json.shipment.rates.find((rate) => rate.provider === 'UPS').purchasable, false);
+
+    const blocked = await call(app.server, 'POST', '/api/admin/orders/' + app.id + '/shipping/purchase', { rateId: 'rate_ups_ground' }, TOKEN);
+    assert.equal(blocked.status, 403);
+    assert.match(blocked.json.error, /UPS disabled for now/);
+    assert.equal(fake.state.calls.filter((row) => row.method === 'POST' && row.path === '/transactions/').length, 0);
+    assert.equal(s.inventory.get(app.id).shipping.current.status, 'quoted');
+    assert.equal(s.inventory.get(app.id).shipping.current.transaction_id, undefined);
+
+    const bought = await call(app.server, 'POST', '/api/admin/orders/' + app.id + '/shipping/purchase', { rateId: 'rate_usps_ga' }, TOKEN);
+    assert.equal(bought.status, 200);
+    assert.equal(bought.json.shipment.status, 'purchased');
+    assert.equal(bought.json.shipment.carrier, 'USPS');
+    assert.equal(fake.state.calls.filter((row) => row.method === 'POST' && row.path === '/transactions/').length, 1);
+    assert.equal(fake.state.calls.find((row) => row.method === 'POST' && row.path === '/transactions/').body.rate, 'rate_usps_ga');
+  } finally {
+    app.close();
+  }
+});
+
+test('stored UPS quotes without purchase flags are still marked non-purchasable', () => {
+  assert.deepEqual(ratePurchasePolicy({ provider: 'UPS' }), { purchasable: false, disabledReason: UPS_DISABLED_REASON });
+  assert.deepEqual(ratePurchasePolicy({ provider: 'USPS' }), { purchasable: true, disabledReason: null });
+  const viewed = publicRate({
+    object_id: 'rate_ups_legacy',
+    provider: 'UPS',
+    service: 'Ground',
+    amount_cents: 1140,
+    currency: 'USD',
+  });
+  assert.equal(viewed.purchasable, false);
+  assert.equal(viewed.disabledReason, UPS_DISABLED_REASON);
 });
 
 test('duplicate clicks issue exactly one Shippo transaction', async () => {

@@ -14,11 +14,11 @@ const CHROME = ['/usr/local/bin/google-chrome', '/usr/bin/google-chrome', '/usr/
  * "9.50" as text, so the UI must sort by numeric cents. The two $9.50 rates
  * must keep their arrival order. */
 const SYNTHETIC_RATES = [
-  { object_id: 'rate_ten', provider: 'USPS', service: 'Priority', amount_cents: 1020, estimated_days: 2 },
-  { object_id: 'rate_nine_a', provider: 'USPS', service: 'Ground', amount_cents: 950, estimated_days: 4 },
-  { object_id: 'rate_cheap', provider: 'USPS', service: 'Ground Advantage', amount_cents: 612, estimated_days: 3 },
-  { object_id: 'rate_priority', provider: 'UPS', service: 'Priority', amount_cents: 1500, estimated_days: 1 },
-  { object_id: 'rate_nine_b', provider: 'UPS', service: 'Ground', amount_cents: 950, estimated_days: 5 },
+  { object_id: 'rate_ten', provider: 'USPS', service: 'Priority', amount_cents: 1020, estimated_days: 2, purchasable: true, disabledReason: null },
+  { object_id: 'rate_nine_a', provider: 'USPS', service: 'Ground', amount_cents: 950, estimated_days: 4, purchasable: true, disabledReason: null },
+  { object_id: 'rate_cheap', provider: 'USPS', service: 'Ground Advantage', amount_cents: 612, estimated_days: 3, purchasable: true, disabledReason: null },
+  { object_id: 'rate_priority', provider: 'UPS', service: 'Priority', amount_cents: 1500, estimated_days: 1, purchasable: false, disabledReason: 'UPS disabled for now' },
+  { object_id: 'rate_nine_b', provider: 'UPS', service: 'Ground', amount_cents: 950, estimated_days: 5, purchasable: false, disabledReason: 'UPS disabled for now' },
 ];
 
 function mime(file) {
@@ -202,6 +202,8 @@ test('postage rates display cheapest first and buy buttons keep rate identity', 
   const adminJs = fs.readFileSync(path.join(ROOT, 'shop/admin/admin.js'), 'utf8');
   assert.match(adminJs, /function ratesByPrice/);
   assert.match(adminJs, /buyRate\(rate\.object_id\)/);
+  assert.match(adminJs, /Buy disabled/);
+  assert.match(adminJs, /UPS disabled for now/);
   assert.doesNotMatch(adminJs, /\.innerHTML\s*=/);
 
   const arrival = SYNTHETIC_RATES.map((rate) => rate.object_id + ':' + rate.amount_cents);
@@ -239,9 +241,13 @@ test('postage rates display cheapest first and buy buttons keep rate identity', 
     await waitFor(page, 'document.querySelectorAll("[data-ship-rates-list] .rate-row").length === 5');
 
     const displayed = await evaluate(page, `Array.from(document.querySelectorAll('[data-ship-rates-list] .rate-row')).map(function (row) {
+      var button = row.querySelector('button');
       return {
         id: row.getAttribute('data-rate-id'),
-        buttonId: row.querySelector('button').getAttribute('data-rate-id'),
+        buttonId: button.getAttribute('data-rate-id'),
+        disabled: button.disabled,
+        purchasable: row.getAttribute('data-purchasable'),
+        buttonText: button.textContent,
         text: row.innerText,
       };
     })`);
@@ -260,8 +266,29 @@ test('postage rates display cheapest first and buy buttons keep rate identity', 
     assert.match(displayed[4].text, /\$15\.00/);
     assert.match(displayed[1].text, /USPS Ground/);
     assert.match(displayed[2].text, /UPS Ground/);
+    assert.equal(displayed[0].disabled, false);
+    assert.equal(displayed[0].purchasable, 'true');
+    assert.equal(displayed[0].buttonText, 'Buy this rate');
+    assert.equal(displayed[1].disabled, false);
+    assert.equal(displayed[1].buttonText, 'Buy this rate');
+    assert.equal(displayed[2].disabled, true);
+    assert.equal(displayed[2].purchasable, 'false');
+    assert.equal(displayed[2].buttonText, 'Buy disabled');
+    assert.match(displayed[2].text, /UPS disabled for now/);
+    assert.equal(displayed[3].disabled, false);
+    assert.equal(displayed[3].buttonText, 'Buy this rate');
+    assert.equal(displayed[4].disabled, true);
+    assert.equal(displayed[4].buttonText, 'Buy disabled');
+    assert.match(displayed[4].text, /UPS Priority/);
 
     await evaluate(page, 'window.confirm = function () { return true; };');
+    await evaluate(page, `Array.from(document.querySelectorAll('[data-ship-rates-list] .rate-row')).find(function (row) {
+      return row.getAttribute('data-rate-id') === 'rate_nine_b';
+    }).querySelector('button').click()`);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const blocked = await fetch('http://127.0.0.1:' + port + '/__purchases').then((res) => res.json());
+    assert.equal(blocked.purchases.length, 0);
+
     await evaluate(page, 'document.querySelector("[data-ship-rates-list] .rate-row button").click()');
     await waitFor(page, 'true');
     await new Promise((resolve) => setTimeout(resolve, 300));

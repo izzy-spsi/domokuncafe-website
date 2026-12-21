@@ -1,4 +1,5 @@
 const { labelUrlExpired, labelUrlExpiresAt } = require('./label-url');
+const { ratePurchasePolicy } = require('./rates');
 
 function customerShippingCents(reservation) {
   const order = reservation && reservation.order;
@@ -8,6 +9,7 @@ function customerShippingCents(reservation) {
 
 function publicRate(rate) {
   if (!rate) return null;
+  const policy = ratePurchasePolicy(rate);
   return {
     object_id: rate.object_id,
     provider: rate.provider,
@@ -19,6 +21,8 @@ function publicRate(rate) {
     currency: rate.currency,
     quoted_at: rate.quoted_at,
     expires_at: rate.expires_at,
+    purchasable: policy.purchasable,
+    disabledReason: policy.disabledReason,
   };
 }
 
