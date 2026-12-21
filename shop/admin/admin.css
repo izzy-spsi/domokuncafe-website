@@ -72,7 +72,7 @@ button.next-primary { outline: 3px solid #c48a2a; outline-offset: 2px; }
 /* Packing slips: only the slips print. One per page. */
 .slip { font: 13px/1.45 system-ui, sans-serif; color: #000; padding: .4in; page-break-after: always; break-after: page; }
 .slip:last-child { page-break-after: auto; break-after: auto; }
-.slip header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #000; padding-bottom: .5rem; }
+.slip header { display: flex; justify-content: space-between; align-items: flex-start; gap: .6rem; border-bottom: 2px solid #000; padding-bottom: .5rem; }
 .slip header img { height: 54px; }
 .slip h1 { font-size: 20px; margin: 0; }
 .slip .big { font-size: 22px; font-weight: 800; letter-spacing: .03em; }
@@ -82,6 +82,9 @@ button.next-primary { outline: 3px solid #c48a2a; outline-offset: 2px; }
 .slip th { background: #eee; }
 .slip .check { width: 2.2rem; }
 .slip footer { margin-top: 1.4rem; font-size: 11px; border-top: 1px solid #999; padding-top: .5rem; }
+
+/* Modest print margins. Do not set @page size: the printer paper size wins. */
+@page { margin: 0.18in; }
 
 input[type="checkbox"] { width: 1rem; height: 1rem; padding: 0; vertical-align: middle; }
 .label-warning { background: #fff4f4; border: 1px solid #b00020; border-radius: 8px; padding: .6rem .8rem; }
@@ -146,21 +149,187 @@ body.measuring-labels .slips {
 
 @media print {
   body { background: #fff; }
-  /* Packing-slip print layout cannot depend only on body.printing.
-     iPhone Safari fires afterprint before it builds the preview, which
-     used to drop that class and print the whole admin page. */
+  /* Packing slips stay in the print root while the preview is open.
+     iPhone Safari fires afterprint as soon as the sheet opens and can
+     toggle matchMedia('print') when a printer is chosen, so this layout
+     cannot depend on a class those events might clear. */
   body.printing .screen,
-  body:has([data-slips].print-ready) .screen { display: none; }
+  body:has([data-slips].print-ready) .screen,
+  body:has([data-slips] .slip) .screen { display: none; }
   body.printing .slips,
-  [data-slips].print-ready { display: block; visibility: visible; position: static; }
+  [data-slips].print-ready,
+  [data-slips]:has(.slip) { display: block; visibility: visible; position: static; }
   body.printing .slip,
-  [data-slips].print-ready .slip { break-after: page; page-break-after: always; }
+  [data-slips].print-ready .slip,
+  [data-slips]:has(.slip) .slip {
+    break-after: page;
+    page-break-after: always;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    /* Compact enough for a 4x6 portrait label at 100% scale, including
+       modest printer margins. Letter printers keep this single-page layout. */
+    font: 10px/1.22 system-ui, sans-serif;
+    padding: 0.06in 0.04in 0.04in;
+  }
   body.printing .slip:last-child,
-  [data-slips].print-ready .slip:last-child { break-after: auto; page-break-after: auto; }
-  body.printing-label .screen, body.printing-label .slips { display: none; }
+  [data-slips].print-ready .slip:last-child,
+  [data-slips]:has(.slip) .slip:last-child { break-after: auto; page-break-after: auto; }
+  body.printing .slip header,
+  [data-slips].print-ready .slip header,
+  [data-slips]:has(.slip) .slip header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.08in;
+    padding-bottom: 0.06in;
+    border-bottom-width: 1.5px;
+  }
+  body.printing .slip header img,
+  [data-slips].print-ready .slip header img,
+  [data-slips]:has(.slip) .slip header img { height: 26px; }
+  body.printing .slip h1,
+  [data-slips].print-ready .slip h1,
+  [data-slips]:has(.slip) .slip h1 { font-size: 12px; margin: 0; }
+  body.printing .slip .big,
+  [data-slips].print-ready .slip .big,
+  [data-slips]:has(.slip) .slip .big { font-size: 12px; letter-spacing: .02em; }
+  body.printing .slip header > div:last-child,
+  [data-slips].print-ready .slip header > div:last-child,
+  [data-slips]:has(.slip) .slip header > div:last-child {
+    text-align: right;
+    font-size: 8.5px;
+    line-height: 1.2;
+    max-width: 58%;
+    overflow-wrap: anywhere;
+  }
+  body.printing .slip .cols,
+  [data-slips].print-ready .slip .cols,
+  [data-slips]:has(.slip) .slip .cols {
+    grid-template-columns: 1.28fr 0.72fr;
+    gap: 0.1in;
+    margin: 0.08in 0;
+  }
+  body.printing .slip h2,
+  [data-slips].print-ready .slip h2,
+  [data-slips]:has(.slip) .slip h2 { font-size: 8px; margin: 0 0 0.03in; letter-spacing: .06em; }
+  body.printing .slip h2 + h2,
+  [data-slips].print-ready .slip .cols h2[style],
+  [data-slips]:has(.slip) .slip .cols h2[style] { margin-top: 0.06in !important; }
+  body.printing .slip table,
+  [data-slips].print-ready .slip table,
+  [data-slips]:has(.slip) .slip table { font-size: 9px; margin: 0.06in 0; }
+  body.printing .slip th,
+  body.printing .slip td,
+  [data-slips].print-ready .slip th,
+  [data-slips].print-ready .slip td,
+  [data-slips]:has(.slip) .slip th,
+  [data-slips]:has(.slip) .slip td { padding: 0.03in 0.04in; }
+  body.printing .slip .check,
+  [data-slips].print-ready .slip .check,
+  [data-slips]:has(.slip) .slip .check { width: 0.2in; }
+  body.printing .slip th:nth-child(3),
+  body.printing .slip td:nth-child(3),
+  body.printing .slip th:nth-child(4),
+  body.printing .slip td:nth-child(4),
+  [data-slips].print-ready .slip th:nth-child(3),
+  [data-slips].print-ready .slip td:nth-child(3),
+  [data-slips].print-ready .slip th:nth-child(4),
+  [data-slips].print-ready .slip td:nth-child(4),
+  [data-slips]:has(.slip) .slip th:nth-child(3),
+  [data-slips]:has(.slip) .slip td:nth-child(3),
+  [data-slips]:has(.slip) .slip th:nth-child(4),
+  [data-slips]:has(.slip) .slip td:nth-child(4) { white-space: nowrap; }
+  body.printing .slip p,
+  [data-slips].print-ready .slip p,
+  [data-slips]:has(.slip) .slip p { margin: 0.06in 0; }
+  body.printing .slip footer,
+  [data-slips].print-ready .slip footer,
+  [data-slips]:has(.slip) .slip footer {
+    margin-top: 0.08in;
+    font-size: 7.5px;
+    line-height: 1.25;
+    padding-top: 0.05in;
+  }
+  body.printing-label .screen,
+  body.printing-label .slips,
+  body.printing-label [data-slips] { display: none !important; }
   body.printing-label .label-print { display: block; }
   body.printing-label .label-print-toolbar, body.printing-label .hint { display: none; }
   body.printing-label .label-frame { page: label4x6; width: 4in; height: 6in; border: 0; }
+}
+
+/* 4x6 portrait: keep every slip on one page, including 4 long item names. */
+@media print and (max-width: 5in), print and (max-height: 7in) {
+  body.printing .slip,
+  [data-slips].print-ready .slip,
+  [data-slips]:has(.slip) .slip {
+    font-size: 10.5px;
+    line-height: 1.22;
+    padding: 0.05in 0.04in 0.04in;
+    max-height: 5.6in;
+  }
+  body.printing .slip header img,
+  [data-slips].print-ready .slip header img,
+  [data-slips]:has(.slip) .slip header img { height: 28px; }
+  body.printing .slip h1,
+  [data-slips].print-ready .slip h1,
+  [data-slips]:has(.slip) .slip h1 { font-size: 13px; }
+  body.printing .slip .big,
+  [data-slips].print-ready .slip .big,
+  [data-slips]:has(.slip) .slip .big { font-size: 13px; }
+  body.printing .slip .cols,
+  [data-slips].print-ready .slip .cols,
+  [data-slips]:has(.slip) .slip .cols { margin: 0.07in 0; gap: 0.08in; }
+  body.printing .slip table,
+  [data-slips].print-ready .slip table,
+  [data-slips]:has(.slip) .slip table { font-size: 9.5px; margin: 0.05in 0; }
+  body.printing .slip footer,
+  [data-slips].print-ready .slip footer,
+  [data-slips]:has(.slip) .slip footer { margin-top: 0.06in; font-size: 7.5px; }
+}
+
+/* US Letter and other full-size paper: keep the slip crisp, still one page. */
+@media print and (min-width: 7.5in) and (min-height: 9in) {
+  body.printing .slip,
+  [data-slips].print-ready .slip,
+  [data-slips]:has(.slip) .slip {
+    font: 12px/1.35 system-ui, sans-serif;
+    padding: 0.18in 0.12in;
+    max-height: none;
+  }
+  body.printing .slip header img,
+  [data-slips].print-ready .slip header img,
+  [data-slips]:has(.slip) .slip header img { height: 42px; }
+  body.printing .slip h1,
+  [data-slips].print-ready .slip h1,
+  [data-slips]:has(.slip) .slip h1 { font-size: 18px; }
+  body.printing .slip .big,
+  [data-slips].print-ready .slip .big,
+  [data-slips]:has(.slip) .slip .big { font-size: 18px; }
+  body.printing .slip header > div:last-child,
+  [data-slips].print-ready .slip header > div:last-child,
+  [data-slips]:has(.slip) .slip header > div:last-child { font-size: 11px; max-width: none; }
+  body.printing .slip .cols,
+  [data-slips].print-ready .slip .cols,
+  [data-slips]:has(.slip) .slip .cols { gap: 0.28in; margin: 0.18in 0; }
+  body.printing .slip h2,
+  [data-slips].print-ready .slip h2,
+  [data-slips]:has(.slip) .slip h2 { font-size: 10px; }
+  body.printing .slip table,
+  [data-slips].print-ready .slip table,
+  [data-slips]:has(.slip) .slip table { font-size: 12px; }
+  body.printing .slip th,
+  body.printing .slip td,
+  [data-slips].print-ready .slip th,
+  [data-slips].print-ready .slip td,
+  [data-slips]:has(.slip) .slip th,
+  [data-slips]:has(.slip) .slip td { padding: 0.06in 0.08in; }
+  body.printing .slip footer,
+  [data-slips].print-ready .slip footer,
+  [data-slips]:has(.slip) .slip footer { margin-top: 0.22in; font-size: 10px; }
 }
 
 @media (min-width: 960px) {
