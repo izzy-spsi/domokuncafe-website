@@ -1763,7 +1763,8 @@ function init(){
  favicon.rel='icon';favicon.href=ASSET.chef12;document.head.append(favicon)
  updateSettings()
  drawHome()
- for(const type of ['touchstart','touchend','pointerdown','click'])document.addEventListener(type,()=>sound.wake(),{capture:true,passive:true})
+ // iOS grants audio activation on release, including taps that never become a click.
+ for(const type of ['touchstart','touchend','pointerdown','pointerup','click'])document.addEventListener(type,()=>sound.wake(),{capture:true,passive:true})
  screenEl.addEventListener('pointerdown',trackDrag)
  screenEl.addEventListener('pointermove',moveDish)
  screenEl.addEventListener('pointerup',dropDish)
