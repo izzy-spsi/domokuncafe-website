@@ -39,6 +39,11 @@
 window.DOMO_BIRTHDAY_TICKET_URL = "https://toast.app/r/domo-cafe-8340-la-palma-avenue/events/domo-after-dark-domo-s-birthday-bash";
 window.DOMO_BIRTHDAY_BREAKFAST_TICKET_URL = "https://toast.app/r/domo-cafe-8340-la-palma-avenue/events/domo-s-birthday-breakfast";
 
+// Cafe closures by local date (YYYY-MM-DD) replace event chips in the calendar.
+window.DOMO_CLOSED_DAYS = {
+  "2026-12-25": "Closed"
+};
+
 window.DOMO_EVENTS = {
 
   // Friendly message for a month that has no events posted yet.
@@ -80,7 +85,7 @@ window.DOMO_EVENTS = {
     {
       // Tuesday, December 22, 2026, 9:30 to 11:30 AM Pacific.
       // No ticket price on the card, matching Domo's Birthday Party. Toast shows $65 plus tax and gratuity.
-      // Listed before the evening party so the open breakfast sits directly above the sold-out card.
+      // Both birthday events are sold out. List breakfast before the evening party.
       date: "2026-12-22",
       startTime: "09:30",
       endTime: "11:30",
@@ -89,6 +94,7 @@ window.DOMO_EVENTS = {
       description: "Domo saw how excited you all were to celebrate his birthday and decided to keep the festivities going with a special Domo Birthday Breakfast! Join us for a morning filled with delicious breakfast favorites, festive surprises, and unforgettable birthday memories with Domo!",
       link: window.DOMO_BIRTHDAY_BREAKFAST_TICKET_URL,
       linkLabel: "Get tickets",
+      soldOut: true,
       highlight: true,
       image: "/assets/events/domo-birthday-breakfast.jpg",
       imageAlt: "Domo's Birthday Breakfast flyer"
