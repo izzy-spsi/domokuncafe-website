@@ -504,7 +504,7 @@
       '<li><span>' + (cart.fulfillment === 'pickup' ? 'Pickup' : 'Shipping') + '</span><span>' + shipLabel + '</span></li>' +
       '<li><span>Total</span><span>' + money(subtotal + shipping) + '</span></li></ul>' +
       '<button class="button" type="button" id="checkout">Checkout</button>' +
-      '<p class="fine" id="checkout-status" role="status">Tax is added at checkout when Stripe Tax is on. Guest checkout — no account. US addresses only.</p>' +
+      '<p class="fine" id="checkout-status" role="status">Any applicable tax is calculated at checkout. Guest checkout — no account. US addresses only.</p>' +
       '<p class="shop-links"><a href="/shop/shipping/">Shipping</a><a href="/shop/returns/">Returns</a><a href="/shop/privacy/">Privacy</a></p></aside></div>';
 
     function setLineQty(variantId, qty) {
