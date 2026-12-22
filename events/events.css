@@ -63,7 +63,9 @@ html.sdd-expired [data-sdd-promo] { display: none !important; }
 .cal-num { color: var(--ev-muted); font-size: .85rem; font-weight: 700; }
 .cal-day--has .cal-num { color: var(--ev-accent); }
 .cal-chip { background: var(--ev-chip); border-radius: .5rem; color: var(--ev-chip-text); display: block; font-size: .74rem; font-weight: 700; line-height: 1.25; overflow: hidden; padding: .25rem .4rem; text-decoration: none; }
-.cal-chip:hover { filter: brightness(.95); }
+a.cal-chip:hover { filter: brightness(.95); }
+.cal-chip--closed, .cal-closure { background: var(--ev-line); color: var(--ev-muted); }
+.cal-closure { border-radius: .5rem; font-size: 1rem; font-weight: 700; margin: 0 0 1rem; padding: .5rem .75rem; }
 .cal-chip__time { font-weight: 500; opacity: .85; }
 
 .ev-list__title { font-size: 1.6rem; margin: 0 0 1rem; }

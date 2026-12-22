@@ -352,6 +352,7 @@
   function monthLabel(key) { var p = key.split('-').map(Number); return MONTHS[p[1] - 1] + ' ' + p[0]; }
 
   function initCalendar(app) {
+    var closedDays = window.DOMO_CLOSED_DAYS || {};
     var events = list();
     var todayKey = laToday().slice(0, 7);
     var param = new URLSearchParams(location.search).get('month');
@@ -383,12 +384,19 @@
       var lead = new Date(Date.UTC(p[0], p[1] - 1, 1)).getUTCDay();
       var days = new Date(Date.UTC(p[0], p[1], 0)).getUTCDate();
       var today = laToday();
+      // The grid is hidden on mobile and from screen readers.
+      var closureNotes = '';
       var cells = DAYS.map(function (d) { return '<li class="cal-dow">' + d.slice(0, 3) + '</li>'; }).join('');
       for (var i = 0; i < lead; i++) cells += '<li class="cal-day cal-day--blank"></li>';
       for (var day = 1; day <= days; day++) {
         var date = month + '-' + pad(day);
-        var dayEvents = monthEvents.filter(function (ev) { return occursOn(ev, date); });
+        var closed = closedDays[date];
+        if (closed) {
+          closureNotes += '<p class="cal-closure">' + MONTHS[p[1] - 1] + ' ' + day + ' — ' + esc(closed) + '</p>';
+        }
+        var dayEvents = closed ? [] : monthEvents.filter(function (ev) { return occursOn(ev, date); });
         cells += '<li class="cal-day' + (date === today ? ' cal-day--today' : '') + (dayEvents.length ? ' cal-day--has' : '') + '"><span class="cal-num">' + day + '</span>' +
+          (closed ? '<span class="cal-chip cal-chip--closed">' + esc(closed) + '</span>' : '') +
           dayEvents.map(function (ev) {
             return '<a class="cal-chip" tabindex="-1" href="#' + ev.id + '"><span class="cal-chip__time">' + esc(ev.startTime ? formatTime({ startTime: ev.startTime, endTime: ev.repeat ? '' : ev.endTime }) : 'All day') + '</span> ' + esc(ev.title) + '</a>';
           }).join('') + '</li>';
@@ -398,11 +406,11 @@
       if (!monthEvents.length) {
         var soon = window.DomoEvents.comingSoon(month);
         var msg = soon || 'No events posted for ' + monthLabel(month) + ' yet. Follow @domokuncafe on Instagram, TikTok and Facebook for the latest.';
-        listEl.innerHTML = '<div class="ev-empty"><h3>' + (soon ? 'Coming soon' : 'Nothing on the calendar yet') + '</h3><p>' + esc(msg) + '</p>' +
+        listEl.innerHTML = closureNotes + '<div class="ev-empty"><h3>' + (soon ? 'Coming soon' : 'Nothing on the calendar yet') + '</h3><p>' + esc(msg) + '</p>' +
           '<p class="ev-empty__links">' + socialLinks('button', 'button--outline') + '</p>' +
           (preview ? '<p class="ev-dev-note">Preview note: add events for this month in events/events-data.js</p>' : '') + '</div>';
       } else {
-        listEl.innerHTML = '<h3 class="ev-list__title">' + monthEvents.length + (monthEvents.length === 1 ? ' event' : ' events') + ' in ' + esc(monthLabel(month)) + '</h3>' +
+        listEl.innerHTML = closureNotes + '<h3 class="ev-list__title">' + monthEvents.length + (monthEvents.length === 1 ? ' event' : ' events') + ' in ' + esc(monthLabel(month)) + '</h3>' +
           monthEvents.map(function (ev) {
             var p2 = parts(ev.repeat ? ev.repeat.from : ev.date), p3 = parts(ev.repeat && ev.repeat.until ? ev.repeat.until : (ev.until || ev.date));
             var badge = ev.repeat && !ev.repeat.until && ev.startTime && ev.endTime
