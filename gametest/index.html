@@ -739,11 +739,59 @@ function rushTitle(){
 
 // A small swing loop and kitchen cues, synthesized locally after the first gesture.
 class CafeAudio{
- constructor(){this.ctx=null;this.buses={};this.beat=0;this.next=0;this.tick=null}
+ constructor(){
+  this.ctx=null;this.buses={};this.beat=0;this.next=0;this.tick=null
+  this.primed=false;this.playback=false;this.nudged=false;this.nudgeStarted=false;this.media=null;this.wav=null
+ }
+ // iOS plays Web Audio on the ambient session, which the silent switch mutes.
+ // Switch to playback during the gesture, then resume and start a buffer
+ // synchronously. Older iOS has no audioSession, so a silent clip does the same job.
+ session(){
+  try{
+   if('audioSession' in navigator&&navigator.audioSession){
+    if(navigator.audioSession.type!=='playback')navigator.audioSession.type='playback'
+    this.playback=navigator.audioSession.type==='playback'
+   }
+  }catch{}
+ }
+ wavUrl(){
+  if(this.wav)return this.wav
+  const n=64,buf=new ArrayBuffer(44+n),v=new DataView(buf)
+  const s=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))}
+  s(0,'RIFF');v.setUint32(4,36+n,true);s(8,'WAVE');s(12,'fmt ')
+  v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true)
+  v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true)
+  s(36,'data');v.setUint32(40,n,true)
+  for(let i=0;i<n;i++)v.setUint8(44+i,128)
+  this.wav=URL.createObjectURL(new Blob([buf],{type:'audio/wav'}))
+  return this.wav
+ }
+ nudge(){
+  if(this.playback||this.nudged||this.nudgeStarted)return
+  this.nudgeStarted=true
+  try{
+   if(!this.media){
+    this.media=new Audio(this.wavUrl())
+    this.media.playsInline=true
+    this.media.setAttribute('playsinline','')
+    this.media.preload='auto'
+   }
+   const play=this.media.play()
+   if(play&&play.then)play.then(()=>{this.nudged=true}).catch(()=>{this.nudgeStarted=false})
+   else this.nudged=true
+  }catch{this.nudgeStarted=false}
+ }
  wake(){
   try{
+   this.session()
+   if(this.ctx&&this.ctx.state==='closed'){
+    this.ctx=null;this.buses={};this.primed=false
+    if(this.tick){clearInterval(this.tick);this.tick=null}
+   }
    if(!this.ctx){
-    this.ctx=new (window.AudioContext||window.webkitAudioContext)()
+    const AudioCtx=window.AudioContext||window.webkitAudioContext
+    if(!AudioCtx)return
+    this.ctx=new AudioCtx({latencyHint:'interactive'})
     for(const k of ['music','sound']){
      let b=this.ctx.createGain()
      b.connect(this.ctx.destination)
@@ -751,8 +799,23 @@ class CafeAudio{
     }
     this.update()
     this.tick=setInterval(()=>this.pump(),65)
+    this.ctx.addEventListener('statechange',()=>{
+     if(!this.ctx)return
+     if(this.ctx.state==='running')this.update()
+     else if(!document.hidden&&(this.ctx.state==='suspended'||this.ctx.state==='interrupted'))this.ctx.resume().catch(()=>{})
+    })
    }
-   if(this.ctx.state==='suspended')this.ctx.resume().catch(()=>{})
+   const idle=this.ctx.state!=='running'
+   if(idle){
+    const resume=this.ctx.resume()
+    if(resume&&resume.catch)resume.catch(()=>{})
+   }
+   if(idle||!this.primed){
+    const buf=this.ctx.createBuffer(1,1,this.ctx.sampleRate||44100),src=this.ctx.createBufferSource()
+    src.buffer=buf;src.connect(this.ctx.destination);src.start(0);this.primed=true
+   }
+   this.nudge()
+   this.update()
   }catch{}
  }
  update(){
@@ -1700,7 +1763,7 @@ function init(){
  favicon.rel='icon';favicon.href=ASSET.chef12;document.head.append(favicon)
  updateSettings()
  drawHome()
- document.addEventListener('pointerdown',()=>sound.wake(),{passive:true})
+ for(const type of ['touchstart','touchend','pointerdown','click'])document.addEventListener(type,()=>sound.wake(),{capture:true,passive:true})
  screenEl.addEventListener('pointerdown',trackDrag)
  screenEl.addEventListener('pointermove',moveDish)
  screenEl.addEventListener('pointerup',dropDish)
@@ -1740,7 +1803,8 @@ function init(){
   else return
   ev.preventDefault()
  })
- document.addEventListener('visibilitychange',()=>{if(document.hidden)autoPause();else sound.update()})
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)autoPause();else{if(sound.ctx)sound.wake();sound.update()}})
+ window.addEventListener('pageshow',()=>{if(!document.hidden&&sound.ctx){sound.wake();sound.update()}})
  window.addEventListener('blur',autoPause)
  window.addEventListener('resize',()=>{if(viewportTall!==isTall()){viewportTall=isTall();renderWorld()}else{clearTimeout(resizeTimer);resizeTimer=setTimeout(renderWorld,150)}})
  requestAnimationFrame(frame)
