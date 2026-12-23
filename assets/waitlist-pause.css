@@ -115,6 +115,41 @@ p.waitlist-fallback,
 
 span.waitlist-fallback { display: inline; }
 
+/* 390px banner: reserve-highlight.css sets flex-basis 8rem, which becomes height
+   once .rsv-banner__actions turns into a column. Keep the pills compact and centered. */
+@media (max-width: 420px) {
+  .rsv-banner__actions .rsv-banner__primary,
+  .rsv-banner__actions .rsv-banner__secondary {
+    align-items: center;
+    box-sizing: border-box;
+    display: flex !important;
+    flex: 0 0 auto;
+    height: auto;
+    justify-content: center;
+    min-height: 2.75rem;
+    width: 100%;
+  }
+
+  .rsv-banner__actions .waitlist-join,
+  .rsv-banner__actions .waitlist-paused-only,
+  .rsv-banner__actions .waitlist-fallback {
+    display: none !important;
+  }
+
+  .rsv-banner__actions .waitlist-fallback,
+  html.waitlist-open .rsv-banner__actions .waitlist-join,
+  html.waitlist-paused .rsv-banner__actions .waitlist-paused-only {
+    display: flex !important;
+  }
+
+  html.waitlist-paused .rsv-banner__actions .waitlist-fallback,
+  html.waitlist-open .rsv-banner__actions .waitlist-fallback,
+  html.waitlist-paused .rsv-banner__actions .waitlist-join,
+  html.waitlist-open .rsv-banner__actions .waitlist-paused-only {
+    display: none !important;
+  }
+}
+
 /* Keep the no-JS fallback hidden whenever the pause script has chosen a JS state. */
 html.waitlist-paused .waitlist-fallback,
 html.waitlist-open .waitlist-fallback,
