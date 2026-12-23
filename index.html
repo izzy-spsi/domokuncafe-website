@@ -423,12 +423,19 @@
     .chomps::before, .chomps::after { border: 2px solid rgba(255,255,255,.2); border-radius: 50%; content: ""; height: 26rem; position: absolute; width: 26rem; }
     .chomps::before { left: -14rem; top: -10rem; }
     .chomps::after { bottom: -15rem; right: -10rem; }
-    .chomps__inner { align-items: center; display: grid; gap: 3rem; grid-template-columns: 1fr 1fr; position: relative; z-index: 1; }
+    .chomps__inner { display: grid; gap: 2.4rem; position: relative; z-index: 1; }
+    .chomps__copy { max-width: 40rem; }
     .chomps h2 { color: #FFD98B; }
-    .chomps__lede { font-size: 1.2rem; max-width: 500px; }
-    .tiers { display: grid; gap: .65rem; grid-template-columns: repeat(5, 1fr); list-style: none; margin: 0; padding: 0; }
-    .tiers li { align-items: center; background: var(--cream); border-radius: 1rem; color: var(--brown-dark); display: flex; font: 1.2rem var(--display); justify-content: center; min-height: 7rem; padding: 1rem .55rem; text-align: center; }
-    .tiers li:nth-child(even) { background: #FFD98B; transform: translateY(1.2rem); }
+    .chomps__lede { font-size: 1.2rem; max-width: 38rem; }
+    .chomps__offer { color: #FFD98B; font-size: 1.05rem; font-weight: 700; margin: 0 0 1.25rem; max-width: 38rem; }
+    .chomps__join { background: #FFD98B; border-color: #FFD98B; color: #4A250D; }
+    .chomps__join:hover, .chomps__join:focus-visible { background: #fff; border-color: #fff; color: var(--red); }
+    .tiers { display: grid; gap: .85rem; grid-template-columns: repeat(5, minmax(0, 1fr)); list-style: none; margin: 0; padding: 0; }
+    .tiers li { align-items: center; background: var(--cream); border-radius: 1.15rem; color: var(--brown-dark); display: flex; flex-direction: column; gap: .7rem; min-width: 0; padding: .95rem .55rem 1.05rem; text-align: center; }
+    .tiers li:nth-child(even) { background: #FFF4D8; }
+    .tiers picture { display: block; width: min(100%, 9.4rem); }
+    .tiers img { height: auto; width: 100%; }
+    .tiers__name { color: var(--red); font: 1.2rem/1.15 var(--display); letter-spacing: .03em; text-transform: uppercase; }
     .values { background: var(--cream-deep); }
     .values-grid { display: grid; gap: 1.2rem; grid-template-columns: repeat(4, 1fr); }
     .value-card { background: var(--cream); border-radius: var(--round); overflow: hidden; }
@@ -506,9 +513,9 @@
       .hero__dot { flex: 1 1 auto; max-width: 1.1rem; width: auto; }
       .hero__shade { background: linear-gradient(90deg, rgba(43,26,18,.82), rgba(43,26,18,.5)); }
       .menu-grid, .menu-gallery, .values-grid { grid-template-columns: repeat(2, 1fr); }
-      .chomps__inner, .visit-grid { grid-template-columns: 1fr; }
-      .tiers { gap: .4rem; }
-      .tiers li { font-size: 1rem; min-height: 5.7rem; }
+      .visit-grid { grid-template-columns: 1fr; }
+      .tiers { gap: .7rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .tiers__name { font-size: 1.05rem; }
       .footer-grid { grid-template-columns: 1fr 1fr; }
       .footer-grid > :first-child { grid-column: 1 / -1; }
     }
@@ -526,9 +533,11 @@
       .menu-gallery { grid-template-columns: repeat(2, 1fr); }
       .menu-card img { aspect-ratio: 3 / 2; }
       .menu-shot figcaption { font-size: 1rem; padding: .7rem .8rem .9rem; }
-      .tiers { grid-template-columns: repeat(2, 1fr); }
-      .tiers li:nth-child(even) { transform: none; }
-      .tiers li:last-child { grid-column: 1 / -1; }
+      .chomps__lede, .chomps__offer { font-size: 1.02rem; }
+      .chomps__join { width: 100%; }
+      .tiers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .tiers li:last-child { grid-column: 1 / -1; justify-self: center; max-width: 12.5rem; width: 100%; }
+      .tiers picture { width: min(100%, 7.6rem); }
       .visit-grid { gap: 1.5rem; }
       .visit__actions { align-items: stretch; flex-direction: column; }
       .visit__actions .button { width: 100%; }
@@ -669,6 +678,18 @@
       .gc-banner__logo { max-height: 4.75rem; }
       .gc-banner__details, .gc-banner__link { width: 100%; }
       .gc-banner__fine { font-size: .9rem; }
+    }
+    /* CHOMPS launch strip. Compact single row on desktop and 390px mobile. */
+    .chomps-banner { background: var(--red); border-bottom: 3px solid #FFD98B; color: #fff; }
+    .chomps-banner__inner { align-items: center; display: flex; gap: .65rem 1rem; justify-content: space-between; padding: .55rem 0; }
+    .chomps-banner p { font-size: .9rem; line-height: 1.35; margin: 0; min-width: 0; }
+    .chomps-banner strong { color: #FFD98B; font-weight: 700; }
+    .chomps-banner__link { background: #FFD98B; border-radius: 999px; color: #4A250D; flex-shrink: 0; font-size: .75rem; font-weight: 700; letter-spacing: .06em; padding: .48rem .95rem; text-decoration: none; text-transform: uppercase; white-space: nowrap; }
+    .chomps-banner__link:hover, .chomps-banner__link:focus-visible { background: #fff; color: var(--red); outline: 2px solid #fff; outline-offset: 2px; }
+    @media (max-width: 570px) {
+      .chomps-banner__inner { gap: .55rem .7rem; padding: .5rem 0; }
+      .chomps-banner p { font-size: .78rem; }
+      .chomps-banner__link { font-size: .7rem; padding: .42rem .78rem; }
     }
   </style>
   <script>
@@ -825,6 +846,12 @@
         <a class="gc-banner__link" href="https://order.toasttab.com/egiftcards/domo-cafe-8340-la-palma-avenue" target="_blank" rel="noopener">Buy e-gift cards</a>
       </div>
     </section>
+    <div class="chomps-banner" data-chomps-banner role="region" aria-label="CHOMPS is live">
+      <div class="container chomps-banner__inner">
+        <p><strong>CHOMPS is live.</strong> Free to join · 500 welcome CHOMPS through Dec 31, 2026</p>
+        <a class="chomps-banner__link" href="https://chomps.domokuncafe.com/join" target="_blank" rel="noopener noreferrer">Join Now</a>
+      </div>
+    </div>
     <script>
       (function () {
         var btn = document.querySelector('[data-gc-details]');
@@ -1072,7 +1099,52 @@
     </section>
 
     <section class="section section--red chomps" id="chomps" aria-labelledby="chomps-heading">
-      <div class="container chomps__inner"><div><div class="eyebrow" style="color:#FFD98B">CHOMPS</div><h2 id="chomps-heading">Eat. Collect.<br>Level Up.</h2><p class="chomps__lede">CHOMPS makes every visit count. Collect along the way and see how far your Domo era can go — membership launch coming soon.</p><span class="button button--light" style="cursor:default;opacity:.92">Coming soon</span></div><ol class="tiers" aria-label="CHOMPS tiers"><li>First Bite</li><li>Regular</li><li>Superfan</li><li>Inner Circle</li><li>Legendary</li></ol></div>
+      <div class="container chomps__inner">
+        <div class="chomps__copy">
+          <div class="eyebrow" style="color:#FFD98B">CHOMPS</div>
+          <h2 id="chomps-heading">Eat. Collect.<br>Level Up.</h2>
+          <p class="chomps__lede">CHOMPS is live at Domo Cafe. Join free and start at First Bite, then grow into Domo Pal, Superfan, Inner Circle, and Legendary.</p>
+          <p class="chomps__offer">Free to join — get 500 welcome CHOMPS through Dec 31, 2026.</p>
+          <a class="button chomps__join" href="https://chomps.domokuncafe.com/join" target="_blank" rel="noopener noreferrer">Join Now</a>
+        </div>
+        <ol class="tiers" aria-label="CHOMPS tiers">
+          <li>
+            <picture>
+              <source srcset="assets/chomps/tiers/first-bite.webp" type="image/webp">
+              <img src="assets/chomps/tiers/first-bite.png" alt="First Bite tier badge" width="339" height="339">
+            </picture>
+            <span class="tiers__name">First Bite</span>
+          </li>
+          <li>
+            <picture>
+              <source srcset="assets/chomps/tiers/domo-pal.webp" type="image/webp">
+              <img src="assets/chomps/tiers/domo-pal.png" alt="Domo Pal tier badge" width="339" height="339">
+            </picture>
+            <span class="tiers__name">Domo Pal</span>
+          </li>
+          <li>
+            <picture>
+              <source srcset="assets/chomps/tiers/superfan.webp" type="image/webp">
+              <img src="assets/chomps/tiers/superfan.png" alt="Superfan tier badge" width="339" height="339">
+            </picture>
+            <span class="tiers__name">Superfan</span>
+          </li>
+          <li>
+            <picture>
+              <source srcset="assets/chomps/tiers/inner-circle.webp" type="image/webp">
+              <img src="assets/chomps/tiers/inner-circle.png" alt="Inner Circle tier badge" width="339" height="339">
+            </picture>
+            <span class="tiers__name">Inner Circle</span>
+          </li>
+          <li>
+            <picture>
+              <source srcset="assets/chomps/tiers/legendary.webp" type="image/webp">
+              <img src="assets/chomps/tiers/legendary.png" alt="Legendary tier badge" width="339" height="339">
+            </picture>
+            <span class="tiers__name">Legendary</span>
+          </li>
+        </ol>
+      </div>
     </section>
 
     <section class="section values" id="story" aria-labelledby="story-heading">
