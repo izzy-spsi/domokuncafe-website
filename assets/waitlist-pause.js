@@ -1,17 +1,21 @@
 /**
  * Temporary online waitlist pause for Tuesday, Dec 22, 2026 (America/Los_Angeles).
  *
- * Toast has the online waitlist blocked tonight. During this window the site
- * hides Join Waitlist invitations and shows "Waitlist unavailable tonight".
- * At 2026-12-23T00:00:00-08:00 the class is removed so the normal waitlist UI
- * returns with no follow-up deploy.
+ * Default HTML is a no-JS fallback: "Check waitlist availability" links to Toast.
+ * That does not promise the waitlist is open tonight, and it still works after
+ * midnight if JavaScript is disabled or waitlist-pause.js fails to load.
  *
- * Load this blocking script in <head> so the paused class is set before paint.
+ * When this script runs during the Dec 22 PT window, it switches to the
+ * non-clickable "Waitlist unavailable tonight" state. At
+ * 2026-12-23T00:00:00-08:00 it restores the normal Join Waitlist UI.
+ *
+ * Load blocking in <head> so the correct JS state is set before paint.
  */
 (function () {
   var START_MS = Date.parse('2026-12-22T00:00:00-08:00');
   var END_MS = Date.parse('2026-12-23T00:00:00-08:00');
-  var CLASS_NAME = 'waitlist-paused';
+  var PAUSED = 'waitlist-paused';
+  var OPEN = 'waitlist-open';
   var root = document.documentElement;
   var restoreTimer = null;
 
@@ -48,8 +52,9 @@
 
   function apply() {
     var paused = isPaused(Date.now());
-    if (paused) root.classList.add(CLASS_NAME);
-    else root.classList.remove(CLASS_NAME);
+    root.classList.remove(PAUSED);
+    root.classList.remove(OPEN);
+    root.classList.add(paused ? PAUSED : OPEN);
     if (document.body) {
       applyDockLabels(paused);
       applyWaitlistMeta(paused);

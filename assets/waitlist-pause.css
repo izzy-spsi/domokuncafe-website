@@ -1,20 +1,31 @@
-/* Temporary waitlist pause UI. Hidden unless html.waitlist-paused is set. */
+/* Three waitlist states:
+   default / no JS: .waitlist-fallback ("Check waitlist availability" → Toast)
+   html.waitlist-paused: tonight's JS window, "Waitlist unavailable tonight"
+   html.waitlist-open: normal Join Waitlist UI after midnight or outside the window */
+.waitlist-join,
 .waitlist-paused-only { display: none !important; }
 
-html.waitlist-paused .waitlist-join { display: none !important; }
+html.waitlist-open .waitlist-fallback,
+html.waitlist-paused .waitlist-fallback,
+html.waitlist-open .waitlist-paused-only { display: none !important; }
 
-html.waitlist-paused p.waitlist-paused-only,
-html.waitlist-paused .waitlist-paused-only.waitlist-paused-copy {
-  display: block !important;
-}
+html.waitlist-open p.waitlist-join,
+html.waitlist-paused p.waitlist-paused-only { display: block !important; }
 
-html.waitlist-paused span.waitlist-paused-only {
-  display: inline !important;
-}
+html.waitlist-open span.waitlist-join,
+html.waitlist-paused span.waitlist-paused-only { display: inline !important; }
 
+html.waitlist-open a.waitlist-join.button,
 html.waitlist-paused .button.waitlist-paused-only,
-html.waitlist-paused .rsv-banner__secondary.waitlist-paused-only {
+html.waitlist-open a.waitlist-join.rsv-banner__secondary,
+html.waitlist-paused .rsv-banner__secondary.waitlist-paused-only,
+a.waitlist-fallback.button,
+a.waitlist-fallback.rsv-banner__secondary {
   display: inline-flex !important;
+}
+
+html.waitlist-open a.waitlist-join.rsv-dock__secondary {
+  display: flex !important;
 }
 
 html.waitlist-paused .waitlist-unavailable {
@@ -48,10 +59,19 @@ html.waitlist-paused .rsv-banner__secondary.waitlist-unavailable:focus-visible {
   outline: none;
 }
 
+a.waitlist-fallback.rsv-banner__secondary {
+  letter-spacing: .02em;
+  text-transform: none;
+  white-space: normal;
+}
+
 @media (max-width: 570px) {
   html.waitlist-paused .vp-actions .button.waitlist-paused-only,
   html.waitlist-paused .visit__actions .button.waitlist-paused-only,
-  html.waitlist-paused .hero__actions .button.waitlist-paused-only {
+  html.waitlist-paused .hero__actions .button.waitlist-paused-only,
+  .vp-actions a.waitlist-fallback.button,
+  .visit__actions a.waitlist-fallback.button,
+  .hero__actions a.waitlist-fallback.button {
     width: 100%;
   }
 }
@@ -72,10 +92,25 @@ html.waitlist-paused .rsv-banner__secondary.waitlist-unavailable:focus-visible {
     padding: .4rem .45rem;
     text-align: center;
   }
+
+  html.waitlist-open .rsv-dock a.waitlist-join.rsv-dock__secondary,
+  .rsv-dock a.waitlist-fallback.rsv-dock__secondary {
+    display: flex !important;
+    font-size: .72rem;
+    line-height: 1.2;
+    padding: .4rem .45rem;
+  }
 }
 
 @media (min-width: 851px) {
-  html.waitlist-paused .rsv-dock .waitlist-paused-only {
+  html.waitlist-paused .rsv-dock .waitlist-paused-only,
+  .rsv-dock a.waitlist-fallback {
     display: none !important;
   }
 }
+
+p.waitlist-fallback,
+.waitlist-fallback.vp-lede,
+.waitlist-fallback.visit__waitlist-note { display: block; }
+
+span.waitlist-fallback { display: inline; }
