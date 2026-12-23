@@ -114,3 +114,17 @@ p.waitlist-fallback,
 .waitlist-fallback.visit__waitlist-note { display: block; }
 
 span.waitlist-fallback { display: inline; }
+
+/* Keep the no-JS fallback hidden whenever the pause script has chosen a JS state. */
+html.waitlist-paused .waitlist-fallback,
+html.waitlist-open .waitlist-fallback,
+html.waitlist-paused a.waitlist-fallback,
+html.waitlist-open a.waitlist-fallback,
+html.waitlist-paused a.waitlist-fallback.button,
+html.waitlist-open a.waitlist-fallback.button,
+html.waitlist-paused a.waitlist-fallback.rsv-banner__secondary,
+html.waitlist-open a.waitlist-fallback.rsv-banner__secondary,
+html.waitlist-paused .rsv-dock a.waitlist-fallback,
+html.waitlist-open .rsv-dock a.waitlist-fallback {
+  display: none !important;
+}
