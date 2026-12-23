@@ -1,0 +1,165 @@
+/* Three waitlist states:
+   default / no JS: .waitlist-fallback ("Check waitlist availability" → Toast)
+   html.waitlist-paused: tonight's JS window, "Waitlist unavailable tonight"
+   html.waitlist-open: normal Join Waitlist UI after midnight or outside the window */
+.waitlist-join,
+.waitlist-paused-only { display: none !important; }
+
+html.waitlist-open .waitlist-fallback,
+html.waitlist-paused .waitlist-fallback,
+html.waitlist-open .waitlist-paused-only { display: none !important; }
+
+html.waitlist-open p.waitlist-join,
+html.waitlist-paused p.waitlist-paused-only { display: block !important; }
+
+html.waitlist-open span.waitlist-join,
+html.waitlist-paused span.waitlist-paused-only { display: inline !important; }
+
+html.waitlist-open a.waitlist-join.button,
+html.waitlist-paused .button.waitlist-paused-only,
+html.waitlist-open a.waitlist-join.rsv-banner__secondary,
+html.waitlist-paused .rsv-banner__secondary.waitlist-paused-only,
+a.waitlist-fallback.button,
+a.waitlist-fallback.rsv-banner__secondary {
+  display: inline-flex !important;
+}
+
+html.waitlist-open a.waitlist-join.rsv-dock__secondary {
+  display: flex !important;
+}
+
+html.waitlist-paused .waitlist-unavailable {
+  cursor: default;
+  pointer-events: none;
+  text-decoration: none;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+html.waitlist-paused .button.waitlist-unavailable,
+html.waitlist-paused .button--light.waitlist-unavailable {
+  background: #efe4d6;
+  border-color: #d8c4ae;
+  color: #4A250D;
+}
+
+html.waitlist-paused .rsv-banner__secondary.waitlist-unavailable {
+  background: rgba(255, 255, 255, .12);
+  border-color: rgba(255, 255, 255, .7);
+  color: #fff;
+  letter-spacing: .02em;
+  text-transform: none;
+  white-space: normal;
+}
+
+html.waitlist-paused .rsv-banner__secondary.waitlist-unavailable:hover,
+html.waitlist-paused .rsv-banner__secondary.waitlist-unavailable:focus-visible {
+  background: rgba(255, 255, 255, .12);
+  color: #fff;
+  outline: none;
+}
+
+a.waitlist-fallback.rsv-banner__secondary {
+  letter-spacing: .02em;
+  text-transform: none;
+  white-space: normal;
+}
+
+@media (max-width: 570px) {
+  html.waitlist-paused .vp-actions .button.waitlist-paused-only,
+  html.waitlist-paused .visit__actions .button.waitlist-paused-only,
+  html.waitlist-paused .hero__actions .button.waitlist-paused-only,
+  .vp-actions a.waitlist-fallback.button,
+  .visit__actions a.waitlist-fallback.button,
+  .hero__actions a.waitlist-fallback.button {
+    width: 100%;
+  }
+}
+
+@media (max-width: 850px) {
+  html.waitlist-paused .rsv-dock .waitlist-paused-only.rsv-dock__secondary {
+    align-items: center;
+    background: #efe4d6;
+    border: 2px solid #d8c4ae;
+    border-radius: 999px;
+    color: #4A250D;
+    display: flex !important;
+    font-size: .72rem;
+    font-weight: 700;
+    justify-content: center;
+    line-height: 1.2;
+    min-height: 2.75rem;
+    padding: .4rem .45rem;
+    text-align: center;
+  }
+
+  html.waitlist-open .rsv-dock a.waitlist-join.rsv-dock__secondary,
+  .rsv-dock a.waitlist-fallback.rsv-dock__secondary {
+    display: flex !important;
+    font-size: .72rem;
+    line-height: 1.2;
+    padding: .4rem .45rem;
+  }
+}
+
+@media (min-width: 851px) {
+  html.waitlist-paused .rsv-dock .waitlist-paused-only,
+  .rsv-dock a.waitlist-fallback {
+    display: none !important;
+  }
+}
+
+p.waitlist-fallback,
+.waitlist-fallback.vp-lede,
+.waitlist-fallback.visit__waitlist-note { display: block; }
+
+span.waitlist-fallback { display: inline; }
+
+/* 390px banner: reserve-highlight.css sets flex-basis 8rem, which becomes height
+   once .rsv-banner__actions turns into a column. Keep the pills compact and centered. */
+@media (max-width: 420px) {
+  .rsv-banner__actions .rsv-banner__primary,
+  .rsv-banner__actions .rsv-banner__secondary {
+    align-items: center;
+    box-sizing: border-box;
+    display: flex !important;
+    flex: 0 0 auto;
+    height: auto;
+    justify-content: center;
+    min-height: 2.75rem;
+    width: 100%;
+  }
+
+  .rsv-banner__actions .waitlist-join,
+  .rsv-banner__actions .waitlist-paused-only,
+  .rsv-banner__actions .waitlist-fallback {
+    display: none !important;
+  }
+
+  .rsv-banner__actions .waitlist-fallback,
+  html.waitlist-open .rsv-banner__actions .waitlist-join,
+  html.waitlist-paused .rsv-banner__actions .waitlist-paused-only {
+    display: flex !important;
+  }
+
+  html.waitlist-paused .rsv-banner__actions .waitlist-fallback,
+  html.waitlist-open .rsv-banner__actions .waitlist-fallback,
+  html.waitlist-paused .rsv-banner__actions .waitlist-join,
+  html.waitlist-open .rsv-banner__actions .waitlist-paused-only {
+    display: none !important;
+  }
+}
+
+/* Keep the no-JS fallback hidden whenever the pause script has chosen a JS state. */
+html.waitlist-paused .waitlist-fallback,
+html.waitlist-open .waitlist-fallback,
+html.waitlist-paused a.waitlist-fallback,
+html.waitlist-open a.waitlist-fallback,
+html.waitlist-paused a.waitlist-fallback.button,
+html.waitlist-open a.waitlist-fallback.button,
+html.waitlist-paused a.waitlist-fallback.rsv-banner__secondary,
+html.waitlist-open a.waitlist-fallback.rsv-banner__secondary,
+html.waitlist-paused .rsv-dock a.waitlist-fallback,
+html.waitlist-open .rsv-dock a.waitlist-fallback {
+  display: none !important;
+}
