@@ -1,0 +1,81 @@
+/* Temporary waitlist pause UI. Hidden unless html.waitlist-paused is set. */
+.waitlist-paused-only { display: none !important; }
+
+html.waitlist-paused .waitlist-join { display: none !important; }
+
+html.waitlist-paused p.waitlist-paused-only,
+html.waitlist-paused .waitlist-paused-only.waitlist-paused-copy {
+  display: block !important;
+}
+
+html.waitlist-paused span.waitlist-paused-only {
+  display: inline !important;
+}
+
+html.waitlist-paused .button.waitlist-paused-only,
+html.waitlist-paused .rsv-banner__secondary.waitlist-paused-only {
+  display: inline-flex !important;
+}
+
+html.waitlist-paused .waitlist-unavailable {
+  cursor: default;
+  pointer-events: none;
+  text-decoration: none;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+html.waitlist-paused .button.waitlist-unavailable,
+html.waitlist-paused .button--light.waitlist-unavailable {
+  background: #efe4d6;
+  border-color: #d8c4ae;
+  color: #4A250D;
+}
+
+html.waitlist-paused .rsv-banner__secondary.waitlist-unavailable {
+  background: rgba(255, 255, 255, .12);
+  border-color: rgba(255, 255, 255, .7);
+  color: #fff;
+  letter-spacing: .02em;
+  text-transform: none;
+  white-space: normal;
+}
+
+html.waitlist-paused .rsv-banner__secondary.waitlist-unavailable:hover,
+html.waitlist-paused .rsv-banner__secondary.waitlist-unavailable:focus-visible {
+  background: rgba(255, 255, 255, .12);
+  color: #fff;
+  outline: none;
+}
+
+@media (max-width: 570px) {
+  html.waitlist-paused .vp-actions .button.waitlist-paused-only,
+  html.waitlist-paused .visit__actions .button.waitlist-paused-only,
+  html.waitlist-paused .hero__actions .button.waitlist-paused-only {
+    width: 100%;
+  }
+}
+
+@media (max-width: 850px) {
+  html.waitlist-paused .rsv-dock .waitlist-paused-only.rsv-dock__secondary {
+    align-items: center;
+    background: #efe4d6;
+    border: 2px solid #d8c4ae;
+    border-radius: 999px;
+    color: #4A250D;
+    display: flex !important;
+    font-size: .72rem;
+    font-weight: 700;
+    justify-content: center;
+    line-height: 1.2;
+    min-height: 2.75rem;
+    padding: .4rem .45rem;
+    text-align: center;
+  }
+}
+
+@media (min-width: 851px) {
+  html.waitlist-paused .rsv-dock .waitlist-paused-only {
+    display: none !important;
+  }
+}
